@@ -46,7 +46,7 @@ Components1 <- full_join(Fh, amSi, by = 'r') %>%
          Mt = Mt * 0.897)
 
 
-data_dir <- './APS/2023_2024'
+data_dir <- './PDF Data/2023_2024'
 
 metadata <- read_csv('./APS/SampleKey.csv') %>% 
   separate_wider_delim(cols = Reservoir_Date, delim = '_', names = c('Reservoir', 'Date')) %>% 
