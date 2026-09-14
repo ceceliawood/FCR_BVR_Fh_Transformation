@@ -1,0 +1,474 @@
+---
+title: "ManuscriptFigures"
+author: "CEW"
+date: "2026-03-15"
+output: html_document
+---
+
+```{r setup, include=FALSE}
+if (!require("pacman")) install.packages("pacman")
+pacman::p_load(lubridate,tidyverse, ggplot2, ggpubr, EDIutils)
+
+edi_access_key = Sys.getenv("EDI_ACCESS_KEY")
+
+login(key = edi_access_key)
+
+package_ID <- 'edi.455.9'
+eml <- read_metadata(package_ID)
+names <- read_data_entity_names(packageId = 'edi.455.9')
+metals <- read_data_entity(packageId = package_ID, entityId = '9a072c4e4af39f96f60954fc4f7d8be5') |> read_csv()
+```
+
+
+
+```{r Read files in}
+metals <- read_data_entity(packageId = 'edi.455.9', 
+                           entityId = '9a072c4e4af39f96f60954fc4f7d8be5') |> 
+  read_csv()
+  
+BVR_catwalk <- read_data_entity(packageId = 'edi.725.6', 
+                           entityId = '37e2587d2ab477068b295f97f1598cf9') |> 
+  read_csv()
+
+FCR_catwalk <- read_data_entity(packageId = 'edi.271.10', 
+                           entityId = '814580ebec0385c66f0a0a97c38e9136') |> 
+  read_csv()
+
+WaterChem <- read_csv("https://pasta.lternet.edu/package/data/eml/edi/199/13/3f09a3d23b7b5dd32ed7d28e9bc1b081")
+
+SedTraps <- read_csv("https://pasta-s.lternet.edu/package/data/eml/edi/1789/1/f9a1a4394cb164207f4983b16ae32cac")
+
+Handhelds <- read_csv("https://pasta.lternet.edu/package/data/eml/edi/198/14/514d382eccf21428985abbd40e1d7d50")
+
+CTD <- read_csv("https://pasta.lternet.edu/package/data/eml/edi/200/16/d8de9befde67007072850897d5dd2e06")
+
+EDS <- read.csv('TEM_EDS_spotdata.csv')
+
+SynStudies <- read_csv('SyntheticStudiesList.csv')
+
+```
+
+
+
+```{r Water chem figure prep}
+ICP_Si <- metals %>%
+  filter(Site == 50,
+         Reservoir == 'FCR' | Reservoir == 'BVR',
+         year(DateTime) == '2024',
+         Depth_m >= 6) %>%
+  select(Reservoir, Site, DateTime, Depth_m, TSi_mgL, SSi_mgL) %>% 
+  mutate(Year = as.factor(year(DateTime)),
+         Date = date(DateTime)) %>% 
+  group_by(Reservoir, Site, Date) %>% 
+  summarise(AvgHypTSi_mgL = mean(TSi_mgL, na.rm = TRUE),
+            AvgHypSSi_mgL = mean(SSi_mgL, na.rm = TRUE)) %>% 
+  na.omit()
+
+ICP_Mn <- metals %>% 
+  filter(Site == 50,
+         Reservoir == 'FCR' | Reservoir == 'BVR',
+         year(DateTime) == '2024',
+         Depth_m >= 6) %>%
+  select(Reservoir, Site, DateTime, Depth_m, TMn_mgL, SMn_mgL) %>% 
+  mutate(Year = as.factor(year(DateTime)),
+         Date = date(DateTime)) %>% 
+  group_by(Reservoir, Site, Date) %>% 
+  summarise(AvgHypTMn_mgL = mean(TMn_mgL, na.rm = TRUE),
+            AvgHypSMn_mgL = mean(SMn_mgL, na.rm = TRUE)) %>% 
+  na.omit()
+
+ICP_Al <- metals %>% 
+  filter(Site == 50,
+         Reservoir == 'FCR' | Reservoir == 'BVR',
+         year(DateTime) == '2024',
+         Depth_m >= 9) %>%
+  select(Reservoir, Site, DateTime, Depth_m, TAl_mgL, SAl_mgL) %>% 
+  mutate(Year = as.factor(year(DateTime)),
+         Date = date(DateTime)) %>% 
+  group_by(Reservoir, Site, Date) %>% 
+  summarise(AvgHypTAl_mgL = mean(TAl_mgL, na.rm = TRUE),
+            AvgHypSAl_mgL = mean(SAl_mgL, na.rm = TRUE)) %>% 
+  na.omit()
+
+ICP_Fe <- metals %>% 
+  filter(Site == 50,
+         Reservoir == 'FCR' | Reservoir == 'BVR',
+         year(DateTime) == '2024',
+         Depth_m >= 6) %>%
+  select(Reservoir, Site, DateTime, Depth_m, TFe_mgL, SFe_mgL) %>% 
+  mutate(Year = as.factor(year(DateTime)),
+         Date = date(DateTime)) %>% 
+  group_by(Reservoir, Site, Date) %>% 
+  summarise(AvgHypTFe_mgL = mean(TFe_mgL, na.rm = TRUE),
+            AvgHypSFe_mgL = mean(SFe_mgL, na.rm = TRUE)) %>% 
+  na.omit() %>% 
+  pivot_longer(cols = 'AvgHypTFe_mgL':'AvgHypSFe_mgL',
+               names_to = 'Filter',
+               values_to = 'Concentration_mgL') %>% 
+  mutate(Filter = factor(Filter, levels = c('AvgHypTFe_mgL', 'AvgHypSFe_mgL'),
+                         labels = c('Total', 'Soluble')))
+
+
+BVR_2024 <- BVR_catwalk %>% 
+  filter(year(DateTime) == 2024) %>%
+  select(Reservoir, Site, DateTime, ThermistorTemp_C_10, ThermistorTemp_C_11, ThermistorTemp_C_12, ThermistorTemp_C_13, RDO_mgL_13) %>% 
+  mutate(Date = date(DateTime),
+         AvgHypTemp_C = (ThermistorTemp_C_10 + ThermistorTemp_C_11 + ThermistorTemp_C_12 + ThermistorTemp_C_13)/4) %>% 
+  group_by(Reservoir, Site, Date) %>% 
+  summarise(AvgHypTemp_C = mean(AvgHypTemp_C, na.rm = TRUE),
+            HypDO_mgL = mean(RDO_mgL_13, na.rm = TRUE)) %>% 
+  ungroup()
+
+FCR_2024 <- FCR_catwalk %>% 
+  filter(year(DateTime) == 2024) %>%
+  select(Reservoir, Site, DateTime, ThermistorTemp_C_6, ThermistorTemp_C_7,
+         ThermistorTemp_C_8, ThermistorTemp_C_9, RDO_mgL_9) %>%
+  mutate(Date = date(DateTime),
+         AvgHypTemp_C = (ThermistorTemp_C_6 + ThermistorTemp_C_7 + ThermistorTemp_C_8 + ThermistorTemp_C_9)/4) %>% 
+  group_by(Reservoir, Site, Date) %>% 
+  summarise(AvgHypTemp_C = mean(AvgHypTemp_C, na.rm = TRUE),
+            HypDO_mgL = mean(RDO_mgL_9, na.rm = TRUE)) %>% 
+  ungroup()
+
+Temp_DO <- FCR_2024 %>% 
+  rbind(BVR_2024)
+
+Chem_2024 <- WaterChem %>% 
+  filter(Reservoir == 'FCR' | Reservoir == 'BVR',
+         Site == 50,
+         year(DateTime) == 2024,
+         Depth_m >= 6) %>% 
+  mutate(Date = date(DateTime)) %>% 
+  group_by(Reservoir, Site, Date) %>% 
+  summarise(AvgHypDOC_mgL = mean(DOC_mgL, na.rm = TRUE),
+            AvgHypSRP_ugL = mean(SRP_ugL, na.rm = TRUE)) %>% 
+  ungroup()
+
+
+
+CTD_2024 <- CTD %>% 
+  filter(Reservoir == 'FCR' | Reservoir == 'BVR',
+         Site == 50,
+         year(DateTime) == 2024,
+         Depth_m >= 6) %>% 
+  mutate(Date = date(DateTime)) %>% 
+  group_by(Reservoir, Site, Date) %>% 
+  summarise(AvgHyp_pH = mean(pH, na.rm = TRUE)) %>% 
+  ungroup() %>% 
+  mutate(AvgHyp_pH = na_if(AvgHyp_pH, NaN),
+         Method = 'CTD') %>% 
+  na.omit()
+
+FCR_CTD <- CTD_2024 %>% 
+  filter(Reservoir == 'FCR')
+
+FCR_CTD_dates <- FCR_CTD$Date
+
+BVR_CTD <- CTD_2024 %>% 
+  filter(Reservoir == 'BVR')
+
+BVR_CTD_dates <- BVR_CTD$Date
+
+'%!in%' <- function(x,y)!('%in%'(x,y))
+
+Handhelds_2024 <- Handhelds %>% 
+  filter(Reservoir == 'FCR' | Reservoir == 'BVR',
+         Site == 50,
+         year(DateTime) == 2024,
+         Depth_m >= 6) %>%
+  mutate(Date = date(DateTime),
+         Date = if_else(Date %in% FCR_CTD_dates & Reservoir == 'FCR', NA, Date),
+         Date = if_else(Date %in% BVR_CTD_dates & Reservoir == 'BVR', NA, Date)) %>%
+  group_by(Reservoir, Site, Date) %>% 
+  summarise(AvgHyp_pH = mean(pH, na.rm = TRUE)) %>% 
+  ungroup() %>% 
+  mutate(AvgHyp_pH = na_if(AvgHyp_pH, NaN),
+         Method = 'pH Probe') %>% 
+  na.omit()
+
+pH <- rbind(Handhelds_2024, CTD_2024)
+
+  
+FeMnFluxes <- SedTraps %>%
+  filter(Depth_m >= 8,
+         year(Date) == 2024) %>%
+  select(Reservoir, Date, Site, TFeFlux_gm2d, TMnFlux_gm2d) %>% 
+  na.omit() %>% 
+  group_by(Reservoir, Date, Site) %>% 
+  summarise(AvgTFeFlux_gm2d = mean(TFeFlux_gm2d),
+            AvgTMnFlux_gm2d = mean(TMnFlux_gm2d)) %>% 
+  ungroup()
+```
+
+```{r water chem plot}
+TempPlot <- Temp_DO %>%
+  mutate(Reservoir = factor(Reservoir, levels = c('BVR', 'FCR'), 
+                            labels = c('BVR (Control)', 'FCR (HOx)'))) %>%
+  ggplot() +
+  theme_bw(base_size = 12) +
+  ylab('Temperature (ºC)') +
+  scale_x_date(date_breaks = '2 months', date_labels = '%b',
+               limits = c(as.Date('2024-01-01'), as.Date('2024-12-31')),
+               name = '') +
+  geom_vline(xintercept = as.Date('2024-04-15'), color = 'gray30', linetype = 3) +
+  geom_vline(xintercept = as.Date('2024-12-16'), color = 'gray30', linetype = 3) +
+  geom_line(aes(Date, AvgHypTemp_C, color = Reservoir))
+
+DOPlot <- Temp_DO %>%
+  mutate(Reservoir = factor(Reservoir, levels = c('BVR', 'FCR'), 
+                            labels = c('BVR (Control)', 'FCR (HOx)'))) %>%
+  ggplot() +
+  theme_bw(base_size = 12) +
+  ylab('Dissolved Oxygen (mg/L)') +
+  scale_x_date(date_breaks = '2 months', date_labels = '%b',
+               limits = c(as.Date('2024-01-01'), as.Date('2024-12-31')),
+               name = '') +
+  geom_vline(xintercept = as.Date('2024-04-15'), color = 'gray30', linetype = 3) +
+  geom_vline(xintercept = as.Date('2024-12-16'), color = 'gray30', linetype = 3) +
+  geom_line(aes(Date, HypDO_mgL, color = Reservoir))
+
+pHPlot <- pH %>%
+  mutate(Reservoir = factor(Reservoir, levels = c('BVR', 'FCR'), 
+                            labels = c('BVR (Control)', 'FCR (HOx)'))) %>%
+  ggplot() +
+  theme_bw(base_size = 12) +
+  ylab('pH') +
+  #scale_y_continuous(limits = c(5.5,7.5)) +
+  scale_x_date(date_breaks = '2 months', date_labels = '%b',
+               limits = c(as.Date('2024-01-01'), as.Date('2024-12-31')),
+               name = '') +
+  geom_vline(xintercept = as.Date('2024-04-15'), color = 'gray30', linetype = 3) +
+  geom_vline(xintercept = as.Date('2024-12-16'), color = 'gray30', linetype = 3) +
+  geom_line(aes(Date, AvgHyp_pH, color = Reservoir)) +
+  geom_point(aes(Date, AvgHyp_pH, color = Reservoir, shape = Reservoir))
+
+FePlot <- ICP_Fe %>%
+  mutate(Reservoir = factor(Reservoir, levels = c('BVR', 'FCR'), 
+                            labels = c('BVR (Control)', 'FCR (HOx)'))) %>%
+  ggplot() +
+  theme_bw(base_size = 12) +
+  ylab('Fe (mg/L)') +
+  scale_x_date(date_breaks = '2 months', date_labels = '%b',
+               limits = c(as.Date('2024-01-01'), as.Date('2024-12-31')),
+               name = '') +
+  geom_vline(xintercept = as.Date('2024-04-15'), color = 'gray30', linetype = 3) +
+  geom_vline(xintercept = as.Date('2024-12-16'), color = 'gray30', linetype = 3) +
+  geom_line(aes(Date, Concentration_mgL, color = Reservoir, linetype = Filter)) +
+  geom_point(aes(Date, Concentration_mgL, color = Reservoir, shape = interaction(Filter, Reservoir))) +
+  scale_shape_manual(values = c(16,1,17,2)) +
+  guides(shape = 'none')
+
+MnPlot <- ICP_Mn %>%
+  mutate(Reservoir = factor(Reservoir, levels = c('BVR', 'FCR'), 
+                            labels = c('BVR (Control)', 'FCR (HOx)'))) %>%
+  ggplot() +
+  theme_bw(base_size = 12) +
+  ylab('Mn (mg/L)') +
+  scale_x_date(date_breaks = '2 months', date_labels = '%b',
+               limits = c(as.Date('2024-01-01'), as.Date('2024-12-31')),
+               name = '') +
+  geom_vline(xintercept = as.Date('2024-04-15'), color = 'gray30', linetype = 3) +
+  geom_vline(xintercept = as.Date('2024-12-16'), color = 'gray30', linetype = 3) +
+  geom_line(aes(Date, AvgHypTMn_mgL, color = Reservoir), linetype = 2) +
+  geom_line(aes(Date, AvgHypSMn_mgL, color = Reservoir))
+
+AlPlot <- ICP_Al %>%
+  mutate(Reservoir = factor(Reservoir, levels = c('BVR', 'FCR'), 
+                            labels = c('BVR (Control)', 'FCR (HOx)'))) %>%
+  ggplot() +
+  theme_bw(base_size = 12) +
+  ylab('Al Concentration (mg/L)') +
+  scale_x_date(date_breaks = '2 months', date_labels = '%b',
+               limits = c(as.Date('2024-01-01'), as.Date('2024-12-31')),
+               name = '') +
+  geom_vline(xintercept = as.Date('2024-04-15'), color = 'gray30', linetype = 3) +
+  geom_vline(xintercept = as.Date('2024-12-16'), color = 'gray30', linetype = 3) +
+  geom_line(aes(Date, AvgHypTAl_mgL, color = Reservoir), linetype = 2) +
+  geom_line(aes(Date, AvgHypSAl_mgL, color = Reservoir))
+
+SiPlot <- ICP_Si %>%
+  mutate(Reservoir = factor(Reservoir, levels = c('BVR', 'FCR'), 
+                            labels = c('BVR (Control)', 'FCR (HOx)'))) %>%
+  ggplot() +
+  theme_bw(base_size = 12) +
+  ylab('Si Concentration (mg/L)') +
+  scale_x_date(date_breaks = '2 months', date_labels = '%b',
+               limits = c(as.Date('2024-01-01'), as.Date('2024-12-31')),
+               name = '') +
+  geom_vline(xintercept = as.Date('2024-04-15'), color = 'gray30', linetype = 3) +
+  geom_vline(xintercept = as.Date('2024-12-16'), color = 'gray30', linetype = 3) +
+  geom_line(aes(Date, AvgHypTSi_mgL, color = Reservoir), linetype = 2) +
+  geom_line(aes(Date, AvgHypSSi_mgL, color = Reservoir))
+
+
+DOCPlot <- Chem_2024 %>%
+  mutate(Reservoir = factor(Reservoir, levels = c('BVR', 'FCR'), 
+                            labels = c('BVR (Control)', 'FCR (HOx)'))) %>%
+  ggplot() +
+  theme_bw(base_size = 12) +
+  ylab('DOC Concentration (mg/L)') +
+  scale_x_date(date_breaks = '2 months', date_labels = '%b',
+               limits = c(as.Date('2024-01-01'), as.Date('2024-12-31')),
+               name = '') +
+  geom_vline(xintercept = as.Date('2024-04-15'), color = 'gray30', linetype = 3) +
+  geom_vline(xintercept = as.Date('2024-12-16'), color = 'gray30', linetype = 3) +
+  geom_line(aes(Date, AvgHypDOC_mgL, color = Reservoir))
+
+SRPPlot <- Chem_2024 %>%
+  mutate(Reservoir = factor(Reservoir, levels = c('BVR', 'FCR'), 
+                            labels = c('BVR (Control)', 'FCR (HOx)'))) %>%
+  ggplot() +
+  theme_bw(base_size = 12) +
+  ylab('SRP Concentration (mg/L)') +
+  scale_x_date(date_breaks = '2 months', date_labels = '%b',
+               limits = c(as.Date('2024-01-01'), as.Date('2024-12-31')),
+               name = '') +
+  geom_vline(xintercept = as.Date('2024-04-15'), color = 'gray30', linetype = 3) +
+  geom_vline(xintercept = as.Date('2024-12-16'), color = 'gray30', linetype = 3) +
+  geom_line(aes(Date, AvgHypSRP_ugL, color = Reservoir))
+  
+
+FeFluxPlot <- FeMnFluxes %>%
+  mutate(Reservoir = factor(Reservoir, levels = c('BVR', 'FCR'), 
+                            labels = c('BVR (Control)', 'FCR (HOx)'))) %>%
+  ggplot() +
+  theme_bw(base_size = 12) +
+  ylab('Total Fe Flux (g/m2d)') +
+  scale_x_date(date_breaks = '2 months', date_labels = '%b',
+               limits = c(as.Date('2024-01-01'), as.Date('2024-12-31')),
+               name = '') +
+  geom_vline(xintercept = as.Date('2024-04-15'), color = 'gray30', linetype = 3) +
+  geom_vline(xintercept = as.Date('2024-12-16'), color = 'gray30', linetype = 3) +
+  geom_line(aes(Date, AvgTFeFlux_gm2d, color = Reservoir)) +
+  geom_point(aes(Date, AvgTFeFlux_gm2d, color = Reservoir, shape = Reservoir))
+
+
+MnFluxPlot <- FeMnFluxes %>%
+  mutate(Reservoir = factor(Reservoir, levels = c('BVR', 'FCR'), 
+                            labels = c('BVR (Control)', 'FCR (HOx)'))) %>%
+  ggplot() +
+  theme_bw(base_size = 12) +
+  ylab('Total Mn Flux (g/m2d)') +
+  scale_x_date(date_breaks = '2 months', date_labels = '%b',
+               limits = c(as.Date('2024-01-01'), as.Date('2024-12-31')),
+               name = '') +
+  scale_y_continuous(limits = c(0,0.15), breaks = c(0, 0.05, 0.1, 0.15)) +
+  geom_vline(xintercept = as.Date('2024-04-15'), color = 'gray30', linetype = 3) +
+  geom_vline(xintercept = as.Date('2024-12-16'), color = 'gray30', linetype = 3) +
+  geom_line(aes(Date, AvgTMnFlux_gm2d, color = Reservoir)) +
+  geom_point(aes(Date, AvgTMnFlux_gm2d, color = Reservoir, shape = Reservoir))
+
+WaterChemPlot <- ggarrange(TempPlot, DOPlot, pHPlot,
+                           FePlot, MnPlot, AlPlot,
+                           SiPlot, DOCPlot, SRPPlot,
+                           ncol = 3, nrow = 3, labels = c('A', 'B', 'C',
+                                                          'D', 'E', 'F',
+                                                          'G', 'H', 'I'),
+                           common.legend = TRUE, legend = 'bottom')
+
+ggsave(WaterChemPlot, file = 'WaterChem_FCR_BVR_2024.png', height = 10,
+       width = 12, units = 'in')
+
+# add Fe and Mn fluxes
+WaterChemPlot2 <- ggarrange(TempPlot, DOPlot,
+                            FePlot, MnPlot, 
+                            FeFluxPlot, MnFluxPlot,
+                            pHPlot, align = 'hv',
+                            ncol = 2, nrow = 4, labels = c('A', 'B', 'C',
+                                                           'D', 'E', 'F',
+                                                           'G'),
+                            common.legend = TRUE, legend = 'bottom')
+
+ggsave(WaterChemPlot2, file = 'WaterChem2_FCR_BVR_2024.png', height = 12,
+       width = 12, units = 'in')
+```
+
+```{r}
+EDS_summary <- EDS %>%
+  select(-c(Counts)) %>% 
+  mutate(Element = gsub(Element, pattern = '  K', replacement = ''),
+         Element = gsub(Element, pattern = ' K', replacement = ''),
+         Element = gsub(Element, pattern = ' L', replacement = ''),
+         Element = gsub(Element, pattern = ' M', replacement = '')) %>%
+  pivot_wider(values_from = AtomPct, names_from = Element) %>%
+  mutate(across(!Reservoir & !PointID & !Fe, ~ .x/Fe, .names = "{.col}_FeRatio")) %>%
+  select(Reservoir, PointID, ends_with('FeRatio')) %>%
+  pivot_longer(cols = ends_with('FeRatio'), names_to = 'Element', values_to = 'AtomPct') %>% 
+  na.omit() %>% 
+  group_by(Reservoir, Element) %>%
+  summarise(AvgAtomPct = round(mean(AtomPct, na.rm = TRUE), digits = 3),
+            StdDevAtomPct = round(sd(AtomPct, na.rm = TRUE), digits = 3)) %>% 
+  na.omit() %>% 
+  ungroup() %>% 
+  mutate(Element = gsub(Element, pattern = '_FeRatio', replacement = '/Fe'),
+         Mol_pct = paste(AvgAtomPct, ' ± ', StdDevAtomPct)) %>% 
+  select(Reservoir, Element, Mol_pct) %>% 
+  pivot_wider(names_from = Element, values_from = Mol_pct)
+
+  
+
+
+```
+```{r}
+SynStudies1 <- SynStudies %>% 
+  mutate(Type = 'Pure Fe(II)',
+         Type = if_else(SiFe_molmol > 0, 'Am. Silica', Type),
+         Type = if_else(Al_molpercent > 0, 'Al(III) Sub', Type),
+         Type = if_else(CFe_molmol > 0, 'OC Co-precip', Type),
+         Degree = 0,
+         Degree = if_else(SiFe_molmol > 0, SiFe_molmol, Degree),
+         Degree = if_else(Al_molpercent > 0, Al_molpercent/100, Degree),
+         Degree = if_else(CFe_molmol > 0, CFe_molmol, Degree),
+         LogDegree = log10(Degree))
+
+ExtentBoxPlot <- SynStudies1 %>% 
+  ggplot() +
+  geom_boxplot(aes(Type, Fh_pct, color = Type))
+
+ExtentByTreatment <- SynStudies1 %>% 
+  ggplot() +
+  facet_wrap(facets = vars(Type)) +
+  geom_point(aes(Fe2Fh_mMgL, Fh_pct, color = log10(Degree), size = log10(Degree + 0.1)), pch = 1) +
+  scale_color_gradient(low = 'blue', high = 'red')
+
+AlPlot <- SynStudies1 %>%
+  filter(Type == 'Al(III) Sub') %>% 
+  ggplot() + theme_bw() +
+  scale_y_continuous(limits = c(0,100)) +
+  scale_x_continuous(limits = c(0,20)) +
+  geom_point(aes(Fe2Fh_mMgL, Fh_pct, color = log10(Degree)), pch = 1, size = 3) +
+  scale_color_gradient(low = 'blue', high = 'red') +
+  ggtitle('Al(III) Substitution') + guides(color = guide_colorbar('log(Al/Fe)'))
+
+SiPlot <- SynStudies1 %>%
+  filter(Type == 'Am. Silica') %>% 
+  ggplot() + theme_bw() +
+  scale_y_continuous(limits = c(0,100)) +
+  scale_x_continuous(limits = c(0,20)) +
+  geom_point(aes(Fe2Fh_mMgL, Fh_pct, color = log10(Degree)), pch = 1, size = 3,
+             position = position_dodge2(width = 0.05)) +
+  scale_color_gradient(low = 'blue', high = 'red') +
+  ggtitle('Am. Silica Ads.') + guides(color = guide_colorbar('log(Si/Fe)'))
+
+OCPlot <- SynStudies1 %>%
+  filter(Type == 'OC Co-precip') %>% 
+  ggplot() + theme_bw() +
+  scale_y_continuous(limits = c(0,100)) +
+  scale_x_continuous(limits = c(0,20)) +
+  geom_point(aes(Fe2Fh_mMgL, Fh_pct, color = log10(Degree)), pch = 1, size = 3) +
+  scale_color_gradient(low = 'blue', high = 'red') +
+  ggtitle('OC Co-precip.') + guides(color = guide_colorbar('log(C/Fe)'))
+
+FeIIPlot <- SynStudies1 %>%
+  filter(Type == 'Pure Fe(II)') %>% 
+  ggplot() + theme_bw() +
+  scale_y_continuous(limits = c(0,100)) +
+  scale_x_continuous(limits = c(0,20)) +
+  geom_point(aes(Fe2Fh_mMgL, Fh_pct), color = 'black', pch = 1, size = 3) +
+  ggtitle('Fe(II) Only')
+
+ExtentCombo <- ggarrange(AlPlot, SiPlot, OCPlot, FeIIPlot,
+                         ncol = 2, nrow = 2, align = 'hv',
+                         labels = c('A', 'B', 'C', 'D'))
+```
+
