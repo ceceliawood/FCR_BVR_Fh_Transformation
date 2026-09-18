@@ -34,9 +34,9 @@ FCR_catwalk <- read_data_entity(packageId = 'edi.271.10',
                            entityId = '814580ebec0385c66f0a0a97c38e9136') |> 
   read_csv()
 
-WaterChem <- read_csv("https://pasta.lternet.edu/package/data/eml/edi/199/13/3f09a3d23b7b5dd32ed7d28e9bc1b081")
+WaterChem <- read_csv(paste0("https://pasta.lternet.edu/package/data/eml/edi/199/13/3f09a3d23b7b5dd32ed7d28e9bc1b081", "?key=", edi_access_key))
 
-SedTraps <- read_csv("https://pasta-s.lternet.edu/package/data/eml/edi/1789/1/f9a1a4394cb164207f4983b16ae32cac")
+SedTraps <- read_csv(paste0("https://pasta.lternet.edu/package/data/eml/edi/1474/9/f9a1a4394cb164207f4983b16ae32cac", "?key=", edi_access_key))
 
 Handhelds <- read_csv("https://pasta.lternet.edu/package/data/eml/edi/198/14/514d382eccf21428985abbd40e1d7d50")
 
@@ -45,6 +45,8 @@ CTD <- read_csv("https://pasta.lternet.edu/package/data/eml/edi/200/16/d8de9befd
 EDS <- read.csv('TEM_EDS_spotdata.csv')
 
 SynStudies <- read_csv('SyntheticStudiesList.csv')
+
+Ferrozine <- read_csv(paste0("https://pasta.lternet.edu/package/data/eml/edi/607/0/86bc3dc8c1eafe36e6935f8a858a7b27","?key=",edi_access_key))
 
 ```
 
@@ -198,6 +200,15 @@ FeMnFluxes <- SedTraps %>%
   summarise(AvgTFeFlux_gm2d = mean(TFeFlux_gm2d),
             AvgTMnFlux_gm2d = mean(TMnFlux_gm2d)) %>% 
   ungroup()
+
+FeMnFluxSummary <- FeMnFluxes |> 
+  group_by(Reservoir) |> 
+  summarise(MinFe = min(AvgTFeFlux_gm2d),
+            MaxFe = max(AvgTFeFlux_gm2d),
+            MeanFe = mean(AvgTFeFlux_gm2d),
+            MinMn = min(AvgTMnFlux_gm2d),
+            MaxMn = max(AvgTMnFlux_gm2d),
+            MeanMn = mean(AvgTMnFlux_gm2d))
 ```
 
 ```{r water chem plot}
@@ -470,5 +481,75 @@ FeIIPlot <- SynStudies1 %>%
 ExtentCombo <- ggarrange(AlPlot, SiPlot, OCPlot, FeIIPlot,
                          ncol = 2, nrow = 2, align = 'hv',
                          labels = c('A', 'B', 'C', 'D'))
+```
+
+```{r Ferrozine and SFe comparison}
+
+metalsDateList <- date(Ferrozine$DateTime)
+  
+metals2 <- metals |> 
+  select(Reservoir, Site, DateTime, Depth_m, SFe_mgL, Flag_SFe_mgL) |> 
+  mutate(SFe_mM = SFe_mgL/55.845,
+         Date = date(DateTime)) |> 
+  select(-c(DateTime, SFe_mgL)) |> 
+  filter(Date %in% metalsDateList) |> 
+  mutate(Shape = 'Above Detection Limit',
+         Shape = if_else(Flag_SFe_mgL == 3, 'Below Detection Limit', Shape))
+
+  
+FerrozineCompare <- Ferrozine |> 
+  select(Reservoir, Site, DateTime, Depth_m, FE2_mmol_L) |> 
+  rename('Fe2_mM' = 'FE2_mmol_L') |> 
+  mutate(Date = date(DateTime)) |> 
+  select(-c(DateTime)) |> 
+  left_join(metals2) |> 
+  na.omit()
+
+lm(SFe_mM ~ Fe2_mM + 0, data = FerrozineCompare |> filter(Reservoir == 'BVR', Depth_m == 11))
+
+lm(SFe_mM ~ Fe2_mM + 0, data = FerrozineCompare |> filter(Reservoir == 'FCR', Depth_m == 9, Flag_SFe_mgL != 3))
+
+FerrozineComparePlot1 <- FerrozineCompare |>
+  filter(Reservoir == 'FCR', Depth_m == 9) |> 
+  ggplot() + theme_bw(base_size = 12) +
+  scale_x_continuous(limits = c(0, 0.02), name = 'Ferrozine Method') +
+  scale_y_continuous(limits = c(0, 0.02), name = 'ICP-OES Method (< 0.45μm)') +
+  geom_abline(slope = 1, intercept = 0) +
+  #geom_smooth(aes(Fe2_mM, SFe_mM), formula = y~x + 0, method = 'lm') +
+  geom_point(aes(Fe2_mM, SFe_mM, color = as.factor(Depth_m), shape = as.factor(Shape))) +
+  #geom_text(label = 'Slope = 1.396', x = 0.08, y = 0.45, size = 8) +
+  labs(color = 'Depth (m)', shape = '') +
+  ggtitle('FCR (9m), All Samples')
+FerrozineComparePlot1
+
+FerrozineComparePlot2 <- FerrozineCompare |>
+  filter(Reservoir == 'BVR', Depth_m == 11) |> 
+  ggplot() + theme_bw(base_size = 12) +
+  scale_x_continuous(limits = c(0, 0.5), name = 'Ferrozine Method (mM)') +
+  scale_y_continuous(limits = c(0, 0.5), name = 'ICP-OES Method (< 0.45μm, mM)') +
+  geom_abline(slope = 1, intercept = 0) +
+  geom_smooth(aes(Fe2_mM, SFe_mM), formula = y~x + 0, method = 'lm') +
+  geom_point(aes(Fe2_mM, SFe_mM)) +
+  geom_text(label = 'Slope = 1.403', x = 0.08, y = 0.45, size = 8) +
+  ggtitle('BVR (11m), All Samples')
+FerrozineComparePlot2
+
+FerrozineComparePlot3 <- FerrozineCompare |>
+  filter(Reservoir == 'FCR', Depth_m == 9, Flag_SFe_mgL != 3) |> 
+  ggplot() + theme_bw(base_size = 12) +
+  scale_x_continuous(limits = c(0, 0.02), name = 'Ferrozine Method (mM)') +
+  scale_y_continuous(limits = c(0, 0.02), name = 'ICP-OES Method (< 0.45μm, mM)') +
+  geom_abline(slope = 1, intercept = 0) +
+  geom_smooth(aes(Fe2_mM, SFe_mM), formula = y~x + 0, method = 'lm') +
+  geom_point(aes(Fe2_mM, SFe_mM)) +
+  geom_text(label = 'Slope = 0.419', x = 0.0035, y = 0.0175, size = 8) +
+  ggtitle('FCR (9m), Samples Above ICP-OES Detection Limit')
+FerrozineComparePlot3
+
+FerrozineComparePlot <- ggarrange(FerrozineComparePlot3, FerrozineComparePlot2, ncol = 2, labels = c('A', 'B'))
+
+ggsave(FerrozineComparePlot, file = 'FerrozineComparison.png', height = 7,
+       width = 14, units = 'in')
+
 ```
 

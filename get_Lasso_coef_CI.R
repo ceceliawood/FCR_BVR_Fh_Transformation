@@ -4,7 +4,7 @@ if (!require("pacman")) install.packages("pacman")
 pacman::p_load(tidyverse, readxl, stringr, readr, glmnet, ISLR)
 
 
-get_Lasso_coef_CI <- function(components, y, outer_pb = NULL) {
+get_Lasso_coef_CI <- function(components, y) {
   
   sample_name <- grep("PDF", colnames(components), value = TRUE)
   colnames(components)[grepl("PDF", colnames(components))] <- "MechMix"
@@ -19,9 +19,13 @@ get_Lasso_coef_CI <- function(components, y, outer_pb = NULL) {
   lasso.pred <- predict(lasso.test, s = bestlamtest, newx = x)
   lasso.coef <- predict(lasso.test, type = "coefficients", s = bestlamtest)
   
-  final_coefs <- as.data.frame(as.matrix(lasso.coef)) %>% 
+  final_coefs1 <- as.data.frame(as.matrix(lasso.coef)) %>% 
     rownames_to_column(var = 'Name') %>%
-    filter(!grepl('X', Name)) %>% 
+    filter(!grepl('X', Name))
+  
+  names(final_coefs1)[2] <- "s1"
+  
+  final_coefs <- final_coefs1 |> 
     pivot_wider(names_from = 'Name', values_from = 's1') %>% 
     mutate(Sum = Fh + amSi + Gt + Lp + Kt + Br + Mt) %>% 
     mutate(across(Fh:Mt, ~ round(.x/Sum, digits = 4)))
@@ -34,14 +38,9 @@ get_Lasso_coef_CI <- function(components, y, outer_pb = NULL) {
   coef_matrix <- matrix(NA, nrow = n_boot, ncol = n_coef)
   colnames(coef_matrix) <- coef_names
   
-  # inner progress bar for bootstrap iterations
-  inner_pb <- progress_bar$new(
-    format = paste0("  bootstrapping ", sample_name, " [:bar] :percent | ETA: :eta"),
-    total = n_boot, clear = TRUE, width = 90
-  )
+
   
   for (i in 1:n_boot) {
-    inner_pb$tick()
     
     idx <- sample(1:nrow(x), replace = TRUE)
     fit_boot <- glmnet(x[idx, ], y[idx], alpha = 1, 
@@ -57,9 +56,7 @@ get_Lasso_coef_CI <- function(components, y, outer_pb = NULL) {
   }
   
   # tick the outer file-level progress bar once bootstrap is done
-  if (!is.null(outer_pb)) {
-    outer_pb$tick(tokens = list(what = formatC(sample_name, width = 25, flag = "-")))
-  }
+
   
   coef_summary <- data.frame(
     ID             = colnames(coef_matrix),

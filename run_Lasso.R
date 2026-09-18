@@ -20,11 +20,6 @@ run_lasso <- function(data_dir, rLim1, rLim2, components) {
   
   final_df <- tibble()
   
-  # outer progress bar — ticked inside get_Lasso_coef_CI when bootstrap finishes
-  outer_pb <- progress_bar$new(
-    format = "Completed: :what [:bar] :percent | Elapsed: :elapsed | ETA: :eta",
-    total = length(files), clear = FALSE, width = 90
-  )
   
   for (file in files) {
     nm <- tools::file_path_sans_ext(basename(file))
@@ -38,9 +33,13 @@ run_lasso <- function(data_dir, rLim1, rLim2, components) {
     
     y <- Components_tmp[[nm]]
     
-    raw_coefs <- get_Lasso_coefs(components = Components_tmp, y = y) %>%
+    raw_coefs1 <- get_Lasso_coefs(components = Components_tmp, y = y) %>%
       rownames_to_column(var = 'Name') %>%
-      filter(!grepl('X', Name)) %>% 
+      filter(!grepl('X', Name))
+    
+    names(raw_coefs1)[2] <- "s1"
+    
+    raw_coefs <- raw_coefs1 |> 
       pivot_wider(names_from = 'Name', values_from = 's1') %>% 
       mutate(Sum = Fh + amSi + Gt + Lp + Kt + Br + Mt, Sample = nm) %>% 
       mutate(across(Fh:Mt, ~ round(.x/Sum, digits = 4))) 
@@ -48,7 +47,7 @@ run_lasso <- function(data_dir, rLim1, rLim2, components) {
     cvm <- get_Lasso_CVM(components = Components_tmp, y = y)
     
     # pass outer_pb into the helper function
-    CI <- get_Lasso_coef_CI(components = Components_tmp, y = y, outer_pb = outer_pb) %>%
+    CI <- get_Lasso_coef_CI(components = Components_tmp, y = y) %>%
       mutate(
         MSE     = cvm$cvm,
         MSE_sd  = cvm$cvsd,

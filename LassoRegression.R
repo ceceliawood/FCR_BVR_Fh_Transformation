@@ -3,7 +3,7 @@
 # 17 Dec 2025
 
 if (!require("pacman")) install.packages("pacman")
-pacman::p_load(dplyr, tidyr, readxl, stringr, readr, glmnet, ISLR, ggpubr, gt, gtExtras, scales)
+pacman::p_load(dplyr, tidyr, readxl, stringr, readr, glmnet, ISLR, ggpubr, gt, gtExtras, scales, colorspace)
 source('get_Lasso_CVM.R')
 source('get_Lasso_coef_CI.R')
 source('get_Lasso_coefs.R')
@@ -12,20 +12,20 @@ source('run_Lasso.R')
 
 
 
-Fh <- read_delim('./APS/sample3_Fh_PDF.gr', skip = 25) %>% 
+Fh <- read_delim('./PDF Data/sample3_Fh_PDF.gr', skip = 25) %>% 
   dplyr::rename('Fh' = 'Gr')
-amSi <- read_delim('./APS/sample6_amSi_PDF.gr', skip = 25) %>% 
+amSi <- read_delim('./PDF Data/sample6_amSi_PDF.gr', skip = 25) %>% 
   dplyr::rename('amSi' = 'Gr')
-Gt <- read_delim('./APS/sample4_Gt_PDF.gr', skip = 25) %>% 
+Gt <- read_delim('./PDF Data/sample4_Gt_PDF.gr', skip = 25) %>% 
   dplyr::rename('Gt' = 'Gr')
-Lp <- read_delim('./APS/sample5_Lp_PDF.gr', skip = 25) %>% 
+Lp <- read_delim('./PDF Data/sample5_Lp_PDF.gr', skip = 25) %>% 
   dplyr::rename('Lp' = 'Gr')
-Kt <- read_delim('./APS/sample7_Kt_PDF.gr', skip = 25) %>% 
+Kt <- read_delim('./PDF Data/sample7_Kt_PDF.gr', skip = 25) %>% 
   dplyr::rename('Kt' = 'Gr')
-Br <- read_delim('./APS/Birnessite_calc.cgr', skip = 8) %>% 
+Br <- read_delim('./PDF Data/Birnessite_calc.cgr', skip = 8) %>% 
   dplyr::rename('Br' = 'Gr') %>% 
   mutate(Br = Br/(0.5*r)) #scale Br because it's a calculated structure
-Mt <- read_delim('./APS/Magnetite_calc_Qdamp0.1.cgr', skip = 8) %>% 
+Mt <- read_delim('./PDF Data/Magnetite_calc_Qdamp0.1.cgr', skip = 8) %>% 
   dplyr::rename('Mt' = 'Gr') %>% 
   mutate(Mt = Mt/(0.5*r))
 
@@ -46,9 +46,9 @@ Components1 <- full_join(Fh, amSi, by = 'r') %>%
          Mt = Mt * 0.897)
 
 
-data_dir <- './PDF Data/2023_2024'
+data_dir <- './PDF Data/2024'
 
-metadata <- read_csv('./APS/SampleKey.csv') %>% 
+metadata <- read_csv('./PDF Data/SampleKey.csv') %>% 
   separate_wider_delim(cols = Reservoir_Date, delim = '_', names = c('Reservoir', 'Date')) %>% 
   mutate(Date = as.Date(Date),
          Reservoir = as.factor(Reservoir),
@@ -1075,34 +1075,34 @@ ComparisonPlot2 <- allData %>%
   ggtitle('BVR')
 
 
-ComboComparison <- ggarrange(ComparisonPlot1, ComparisonPlot2, nrow = 1,
-                             legend = 'bottom', common.legend = TRUE)
-
-
-
-RangeComparisonPlot1 <- allData %>% 
-  filter(Year == 2024,
-         ID != 'Mt', ID != 'amSi', ID != 'Kt', ID != 'Br',
-         Reservoir == 'FCR') %>% 
-  ggplot() +
-  theme_bw() +
-  geom_point(aes(x = Date, y = Range, colour = ID, shape = r)) +
-  geom_line(aes(x = Date, y = Range, color = ID, linetype = r)) +
-  scale_color_manual(values = mycolors3) +
-  ggtitle('FCR')
-
-RMSE <- allData %>% 
-  distinct(RMSE, .keep_all = TRUE) %>% 
-  filter(Year == 2024)
-
-RMSEComparisonA <- RMSE %>% 
-  filter(Reservoir == 'FCR') %>% 
-  ggplot() +
-  geom_point(aes(x = Date, y = RMSE, shape = r))
+# ComboComparison <- ggarrange(ComparisonPlot1, ComparisonPlot2, nrow = 1,
+#                              legend = 'bottom', common.legend = TRUE)
+# 
+# 
+# 
+# RangeComparisonPlot1 <- allData %>% 
+#   filter(Year == 2024,
+#          ID != 'Mt', ID != 'amSi', ID != 'Kt', ID != 'Br',
+#          Reservoir == 'FCR') %>% 
+#   ggplot() +
+#   theme_bw() +
+#   geom_point(aes(x = Date, y = Range, colour = ID, shape = r)) +
+#   geom_line(aes(x = Date, y = Range, color = ID, linetype = r)) +
+#   scale_color_manual(values = mycolors3) +
+#   ggtitle('FCR')
+# 
+# RMSE <- allData %>% 
+#   distinct(RMSE, .keep_all = TRUE) %>% 
+#   filter(Year == 2024)
+# 
+# RMSEComparisonA <- RMSE %>% 
+#   filter(Reservoir == 'FCR') %>% 
+#   ggplot() +
+#   geom_point(aes(x = Date, y = RMSE, shape = r))
 
 ################
 
-data_dir1 <- './APS/2024_FCR'
+data_dir1 <- './PDF Data/2024_FCR'
 
 files1 <- list.files(path = data_dir1, full.names = TRUE)
 
@@ -1119,7 +1119,7 @@ for (file in files1) {
     mutate(Gr = Gr + 1)
 }
 
-metadata <- read_csv('./APS/SampleKey.csv') %>% 
+metadata <- read_csv('./PDF Data/SampleKey.csv') %>% 
   separate_wider_delim(cols = Reservoir_Date, delim = '_', names = c('Reservoir', 'Date')) %>% 
   mutate(Date = as.Date(Date),
          Reservoir = as.factor(Reservoir),
@@ -1128,21 +1128,22 @@ metadata <- read_csv('./APS/SampleKey.csv') %>%
 
 
 plot1 <- final_df1 %>%
-  full_join(metadata) %>% 
+  left_join(metadata) %>% 
   filter(Year == 2024,
          Reservoir == 'FCR') %>% 
   ggplot() +
-  geom_line(aes(x = r, y = Gr, color = Sample)) +
+  geom_line(aes(x = r, y = Gr, color = as.factor(Date))) +
   ggtitle('FCR')
 
 
 
 
-data_dir2 <- './APS/2024_BVR'
+data_dir2 <- './PDF Data/2024_BVR'
 
 files2 <- list.files(path = data_dir2, full.names = TRUE)
 
 final_df2 <- tibble()
+
 
 for (file in files2) {
   nm <- tools::file_path_sans_ext(basename(file))
@@ -1166,356 +1167,265 @@ plot2 <- final_df2 %>%
   ggtitle('BVR')
 
 
+### pXRD
 
+data_dir3 <- './pXRD/Pixel Mask/FCR'
 
-SynStudies <- read_csv('SyntheticStudiesList.csv')
+files3 <- list.files(path = data_dir3, full.names = TRUE)
 
-SynStudies1 <- SynStudies %>% 
-  mutate(Type = 'Pure Fe(II)',
-         Type = if_else(SiFe_molmol > 0, 'Am. Silica', Type),
-         Type = if_else(Al_molpercent > 0, 'Al(III) Sub', Type),
-         Type = if_else(CFe_molmol > 0, 'OC Co-precip', Type),
-         Degree = 0,
-         Degree = if_else(SiFe_molmol > 0, SiFe_molmol, Degree),
-         Degree = if_else(Al_molpercent > 0, Al_molpercent/100, Degree),
-         Degree = if_else(CFe_molmol > 0, CFe_molmol, Degree),
-         LogDegree = log10(Degree))
+final_df3 <- tibble()
 
-FCR_BVR_all <- FeFh %>%
-  mutate(Date = if_else(Date == as.Date('2024-11-04'), as.Date('2024-11-05'), Date)) %>% 
-  full_join(ts_15r_metadata) %>% 
-  na.omit()
-
-ExtentBoxPlot <- SynStudies1 %>% 
-  ggplot() +
-  geom_boxplot(aes(Type, Fh_pct, color = Type))
-
-ExtentByTreatment <- SynStudies1 %>% 
-  ggplot() +
-  facet_wrap(facets = vars(Type)) +
-  geom_point(aes(Fe2Fh_mMgL, Fh_pct, color = log10(Degree), size = log10(Degree + 0.1)), pch = 1) +
-  scale_color_gradient(low = 'blue', high = 'red')
-
-AlPlot <- SynStudies1 %>%
-  filter(Type == 'Al(III) Sub') %>% 
-  ggplot() + theme_bw() +
-  scale_y_continuous(limits = c(0,100)) +
-  scale_x_continuous(limits = c(0,2)) +
-  geom_point(aes(Fe2Fh_mMgL, Fh_pct, color = Degree), pch = 1, size = 3) +
-  # geom_point(aes(Fe2Fh_mMgL, mean*100), color = 'gray30', pch = 3, size = 3,
-  #            data = FCR_BVR_all %>% filter(ID == 'Fh', Reservoir == 'FCR')) +
-  # geom_point(aes(Fe2Fh_mMgL, mean*100), color = 'gray30', pch = 5, size = 3,
-  #            data = FCR_BVR_all %>% filter(ID == 'Fh', Reservoir == 'BVR')) +
-  scale_color_gradient(low = 'blue', high = 'red') +
-  ggtitle('Al(III) Substitution') + guides(color = guide_colorbar('Al/Fe'))
-
-SiPlot <- SynStudies1 %>%
-  filter(Type == 'Am. Silica') %>% 
-  ggplot() + theme_bw() +
-  scale_y_continuous(limits = c(0,100)) +
-  scale_x_continuous(limits = c(0,2)) +
-  geom_point(aes(Fe2Fh_mMgL, Fh_pct, color = Degree), pch = 1, size = 3,
-             position = position_dodge2(width = 0.3)) +
-  #geom_point(aes(Fe2Fh_mMgL, mean*100), color = 'gray30', pch = 3, size = 3,
-  #data = FCR_BVR_all %>% filter(ID == 'Fh', Reservoir == 'FCR')) +
-  #geom_point(aes(Fe2Fh_mMgL, mean*100), color = 'gray30', pch = 5, size = 3,
-  #data = FCR_BVR_all %>% filter(ID == 'Fh', Reservoir == 'BVR')) +
-  scale_color_gradientn(colors = c('blue', 'red'), values = c(0,0.1,0.75,1)) +
-  ggtitle('Am. Silica Ads.') + guides(color = guide_colorbar('Si/Fe'))
-
-OCPlot <- SynStudies1 %>%
-  filter(Type == 'OC Co-precip') %>% 
-  ggplot() + theme_bw() +
-  scale_y_continuous(limits = c(0,100)) +
-  scale_x_continuous(limits = c(0,2)) +
-  geom_point(aes(Fe2Fh_mMgL, Fh_pct, color = Degree), pch = 1, size = 3) +
-  #geom_point(aes(Fe2Fh_mMgL, mean*100), color = 'gray30', pch = 3, size = 3,
-  #data = FCR_BVR_all %>% filter(ID == 'Fh', Reservoir == 'FCR')) +
-  #geom_point(aes(Fe2Fh_mMgL, mean*100), color = 'gray30', pch = 5, size = 3,
-  #data = FCR_BVR_all %>% filter(ID == 'Fh', Reservoir == 'BVR')) +
-  scale_color_gradient(low = 'blue', high = 'red') +
-  ggtitle('OC Co-precip.') + guides(color = guide_colorbar('C/Fe'))
-
-FeIIPlot <- SynStudies1 %>%
-  filter(Type == 'Pure Fe(II)') %>% 
-  ggplot() + theme_bw() +
-  scale_y_continuous(limits = c(0,100)) +
-  scale_x_continuous(limits = c(0,2)) +
-  geom_point(aes(Fe2Fh_mMgL, Fh_pct), color = 'black', pch = 1, size = 3) +
-  #geom_point(aes(Fe2Fh_mMgL, mean*100), color = 'gray40', pch = 3, size = 2,
-  #data = FCR_BVR_all %>% filter(ID == 'Fh', Reservoir == 'FCR')) +
-  #geom_point(aes(Fe2Fh_mMgL, mean*100), color = 'gray40', pch = 5, size = 2,
-  #data = FCR_BVR_all %>% filter(ID == 'Fh', Reservoir == 'BVR')) +
-  ggtitle('Fe(II) Only')
-
-FCRPlot <- FCR_BVR_all %>% 
-  filter(ID == 'Fh', Reservoir == 'FCR') %>% 
-  ggplot() + theme_bw() +
-  scale_y_continuous(limits = c(0,100)) +
-  scale_x_continuous(limits = c(0,2)) +
-  geom_point(aes(Fe2Fh_mMgL, mean*100), color = 'black', size = 3, pch = 0) +
-  scale_shape_manual(values = c(0, 2)) +
-  ggtitle('This study (HOx)')
-
-BVRPlot <- FCR_BVR_all %>% 
-  filter(ID == 'Fh', Reservoir == 'BVR') %>% 
-  ggplot() + theme_bw() +
-  scale_y_continuous(limits = c(0,100)) +
-  scale_x_continuous(limits = c(0,2)) +
-  geom_point(aes(Fe2Fh_mMgL, mean*100), color = 'black', size = 3, pch = 2) +
-  scale_shape_manual(values = c(0, 2)) +
-  ggtitle('This study (Control)')
-
-ExtentCombo <- ggarrange(AlPlot, SiPlot, 
-                         OCPlot, FeIIPlot, 
-                         FCRPlot, BVRPlot,
-                         ncol = 2, nrow = 3, align = 'hv',
-                         labels = c('A', 'B', 
-                                    'C', 'D', 
-                                    'E', 'F')) %>% 
-  annotate_figure(top = text_grob('Ferrihydrite', size = 18))
+for (file in files3) {
+  nm <- tools::file_path_sans_ext(basename(file))
+  
+  test <- nm %>% 
+    str_extract('[:alnum:][:alnum:][:upper:]_[0-9][0-9]')
+  test2 <-  nm %>% 
+    str_extract('[:alnum:][:alnum:][:upper:]_[0-9]')
+  nm_true <- if_else(is.na(test), test2, test)
+  
+  
+  new_data <- read_delim(file, show_col_types = FALSE, skip = 1,
+                         delim = '   ') %>%
+    mutate(ID = nm_true,
+           twoTheta = as.numeric(twoTheta)) %>% 
+    filter(twoTheta >= 1,
+           twoTheta <= 10)
+  
+  max <- max(new_data$Intensity)
+  
+  new_data_rel <- new_data %>% 
+    mutate(Intensity = Intensity/max) %>% 
+    na.omit()
+  
+  final_df3 <- final_df3 %>%
+    rbind(new_data_rel) %>% 
+    mutate(Intensity = Intensity + 1)
+}
 
 
 
-#######
+data_dir4 <- './pXRD/Pixel Mask/BVR'
 
-AlPlot2 <- SynStudies1 %>%
-  filter(Type == 'Al(III) Sub') %>% 
-  ggplot() + theme_bw() +
-  scale_y_continuous(limits = c(0,100)) +
-  scale_x_continuous(limits = c(0,20)) +
-  geom_point(aes(Fe2Fh_mMgL, Gt_pct, color = Degree), pch = 1, size = 3) +
-  # geom_point(aes(Fe2Fh_mMgL, mean*100), color = 'gray30', pch = 3, size = 3,
-  #            data = FCR_BVR_all %>% filter(ID == 'Fh', Reservoir == 'FCR')) +
-  # geom_point(aes(Fe2Fh_mMgL, mean*100), color = 'gray30', pch = 5, size = 3,
-  #            data = FCR_BVR_all %>% filter(ID == 'Fh', Reservoir == 'BVR')) +
-  scale_color_gradient(low = 'blue', high = 'red') +
-  ggtitle('Al(III) Substitution') + guides(color = guide_colorbar('Al/Fe'))
+files4 <- list.files(path = data_dir4, full.names = TRUE)
 
-SiPlot2 <- SynStudies1 %>%
-  filter(Type == 'Am. Silica') %>% 
-  ggplot() + theme_bw() +
-  scale_y_continuous(limits = c(0,100)) +
-  scale_x_continuous(limits = c(0,20)) +
-  geom_point(aes(Fe2Fh_mMgL, Gt_pct, color = Degree), pch = 1, size = 3,
-             position = position_dodge2(width = 0.3)) +
-  #geom_point(aes(Fe2Fh_mMgL, mean*100), color = 'gray30', pch = 3, size = 3,
-  #data = FCR_BVR_all %>% filter(ID == 'Fh', Reservoir == 'FCR')) +
-  #geom_point(aes(Fe2Fh_mMgL, mean*100), color = 'gray30', pch = 5, size = 3,
-  #data = FCR_BVR_all %>% filter(ID == 'Fh', Reservoir == 'BVR')) +
-  scale_color_gradientn(colors = c('blue', 'red'), values = c(0,0.1,0.75,1)) +
-  ggtitle('Am. Silica Ads.') + guides(color = guide_colorbar('Si/Fe'))
+final_df4 <- tibble()
 
-OCPlot2 <- SynStudies1 %>%
-  filter(Type == 'OC Co-precip') %>% 
-  ggplot() + theme_bw() +
-  scale_y_continuous(limits = c(0,100)) +
-  scale_x_continuous(limits = c(0,20)) +
-  geom_point(aes(Fe2Fh_mMgL, Gt_pct, color = Degree), pch = 1, size = 3) +
-  #geom_point(aes(Fe2Fh_mMgL, mean*100), color = 'gray30', pch = 3, size = 3,
-  #data = FCR_BVR_all %>% filter(ID == 'Fh', Reservoir == 'FCR')) +
-  #geom_point(aes(Fe2Fh_mMgL, mean*100), color = 'gray30', pch = 5, size = 3,
-  #data = FCR_BVR_all %>% filter(ID == 'Fh', Reservoir == 'BVR')) +
-  scale_color_gradient(low = 'blue', high = 'red') +
-  ggtitle('OC Co-precip.') + guides(color = guide_colorbar('C/Fe'))
+for (file in files4) {
+  nm <- tools::file_path_sans_ext(basename(file))
+  
+  test <- nm %>% 
+    str_extract('[:alnum:][:alnum:][:upper:]_[0-9][0-9]')
+  test2 <-  nm %>% 
+    str_extract('[:alnum:][:alnum:][:upper:]_[0-9]')
+  nm_true <- if_else(is.na(test), test2, test)
+  
+  
+  new_data <- read_delim(file, show_col_types = FALSE, skip = 1,
+                         delim = '   ') %>%
+    mutate(ID = nm_true,
+           twoTheta = as.numeric(twoTheta)) %>% 
+    filter(twoTheta >= 1,
+           twoTheta <= 10)
+  
+  max <- max(new_data$Intensity)
+  
+  new_data_rel <- new_data %>% 
+    mutate(Intensity = Intensity/max) %>% 
+    na.omit()
+  
+  final_df4 <- final_df4 %>%
+    rbind(new_data_rel) %>% 
+    mutate(Intensity = Intensity + 1)
+}
 
-FeIIPlot2 <- SynStudies1 %>%
-  filter(Type == 'Pure Fe(II)') %>% 
-  ggplot() + theme_bw() +
-  scale_y_continuous(limits = c(0,100)) +
-  scale_x_continuous(limits = c(0,20)) +
-  geom_point(aes(Fe2Fh_mMgL, Gt_pct), color = 'black', pch = 1, size = 3) +
-  #geom_point(aes(Fe2Fh_mMgL, mean*100), color = 'gray40', pch = 3, size = 2,
-  #data = FCR_BVR_all %>% filter(ID == 'Fh', Reservoir == 'FCR')) +
-  #geom_point(aes(Fe2Fh_mMgL, mean*100), color = 'gray40', pch = 5, size = 2,
-  #data = FCR_BVR_all %>% filter(ID == 'Fh', Reservoir == 'BVR')) +
-  ggtitle('Fe(II) Only')
+metadata2 <- read_csv('./pXRD/SampleKey.csv') %>% 
+  separate_wider_delim(cols = Reservoir_Date, delim = '_', names = c('Reservoir', 'Date')) %>% 
+  mutate(Date = as.Date(Date),
+         Reservoir = as.factor(Reservoir),
+         Year = as.factor(Year))
 
-FCRPlot2 <- FCR_BVR_all %>% 
-  filter(ID == 'Gt', Reservoir == 'FCR') %>% 
-  ggplot() + theme_bw() +
-  scale_y_continuous(limits = c(0,100)) +
-  scale_x_continuous(limits = c(0,20)) +
-  geom_point(aes(Fe2Fh_mMgL, mean*100), color = 'black', size = 3, pch = 0) +
-  scale_shape_manual(values = c(0, 2)) +
-  ggtitle('This study (HOx)')
 
-BVRPlot2 <- FCR_BVR_all %>% 
-  filter(ID == 'Gt', Reservoir == 'BVR') %>% 
-  ggplot() + theme_bw() +
-  scale_y_continuous(limits = c(0,100)) +
-  scale_x_continuous(limits = c(0,20)) +
-  geom_point(aes(Fe2Fh_mMgL, mean*100), color = 'black', size = 3, pch = 2) +
-  scale_shape_manual(values = c(0, 2)) +
-  ggtitle('This study (Control)')
+Fh_standard <- read_delim('./pXRD/sample3_Fh_redo.chi', skip = 1,
+                          delim = '   ') %>%
+  mutate(twoTheta = as.numeric(twoTheta)) %>% 
+  filter(twoTheta >= 1,
+         twoTheta <= 10) %>%
+  mutate(maxIntensity = max(Intensity),
+         Intensity = (Intensity/maxIntensity) + 5,
+         Date = 'Ferrihydrite',
+         ID = 'Ferrihydrite',
+         Reservoir = NA,
+         Year = NA) |> 
+  select(-c(maxIntensity), twoTheta, Intensity, ID, Reservoir, Date, Year)
 
-ExtentCombo2 <- ggarrange(AlPlot2, SiPlot2, 
-                          OCPlot2, FeIIPlot2, 
-                          FCRPlot2, BVRPlot2,
-                          ncol = 2, nrow = 3, align = 'hv',
-                          labels = c('A', 'B', 
-                                     'C', 'D', 
-                                     'E', 'F')) %>% 
-  annotate_figure(top = text_grob('Goethite', size = 18))
 
-######
+Gt_standard <- read_delim('./pXRD/Standards/Gt_1008766.xy',
+                          delim = '      ') %>%
+  mutate(twoTheta = as.numeric(twoTheta)) %>%
+  select(-c(x)) %>% 
+  na.omit() %>% 
+  filter(twoTheta <= 10) %>% 
+  mutate(maxIntensity = max(Intensity),
+         Intensity = (Intensity/maxIntensity) + 4,
+         Date = 'Goethite',
+         ID = 'Goethite',
+         Reservoir = NA,
+         Year = NA) |> 
+  select(-c(maxIntensity), twoTheta, Intensity, ID, Reservoir, Date, Year)
 
-AlPlot3 <- SynStudies1 %>%
-  filter(Type == 'Al(III) Sub') %>% 
-  ggplot() + theme_bw() +
-  scale_y_continuous(limits = c(0,100)) +
-  scale_x_continuous(limits = c(0,20)) +
-  geom_point(aes(Fe2Fh_mMgL, Lp_pct, color = Degree), pch = 1, size = 3) +
-  # geom_point(aes(Fe2Fh_mMgL, mean*100), color = 'gray30', pch = 3, size = 3,
-  #            data = FCR_BVR_all %>% filter(ID == 'Fh', Reservoir == 'FCR')) +
-  # geom_point(aes(Fe2Fh_mMgL, mean*100), color = 'gray30', pch = 5, size = 3,
-  #            data = FCR_BVR_all %>% filter(ID == 'Fh', Reservoir == 'BVR')) +
-  scale_color_gradient(low = 'blue', high = 'red') +
-  ggtitle('Al(III) Substitution') + guides(color = guide_colorbar('Al/Fe'))
+Lp_standard <- read_delim('./pXRD/Standards/Lp_1011026.xy',
+                          delim = '      ') %>%
+  mutate(twoTheta = as.numeric(twoTheta)) %>%
+  select(-c(x)) %>% 
+  na.omit() %>% 
+  filter(twoTheta <= 10) %>% 
+  mutate(maxIntensity = max(Intensity),
+         Intensity = (Intensity/maxIntensity) + 3,
+         Date = 'Lepidocrocite',
+         ID = 'Lepidocrocite',
+         Reservoir = NA,
+         Year = NA) |> 
+  select(-c(maxIntensity), twoTheta, Intensity, ID, Reservoir, Date, Year)
 
-SiPlot3 <- SynStudies1 %>%
-  filter(Type == 'Am. Silica') %>% 
-  ggplot() + theme_bw() +
-  scale_y_continuous(limits = c(0,100)) +
-  scale_x_continuous(limits = c(0,20)) +
-  geom_point(aes(Fe2Fh_mMgL, Lp_pct, color = Degree), pch = 1, size = 3,
-             position = position_dodge2(width = 0.3)) +
-  #geom_point(aes(Fe2Fh_mMgL, mean*100), color = 'gray30', pch = 3, size = 3,
-  #data = FCR_BVR_all %>% filter(ID == 'Fh', Reservoir == 'FCR')) +
-  #geom_point(aes(Fe2Fh_mMgL, mean*100), color = 'gray30', pch = 5, size = 3,
-  #data = FCR_BVR_all %>% filter(ID == 'Fh', Reservoir == 'BVR')) +
-  scale_color_gradientn(colors = c('blue', 'red'), values = c(0,0.1,0.75,1)) +
-  ggtitle('Am. Silica Ads.') + guides(color = guide_colorbar('Si/Fe'))
 
-OCPlot3 <- SynStudies1 %>%
-  filter(Type == 'OC Co-precip') %>% 
-  ggplot() + theme_bw() +
-  scale_y_continuous(limits = c(0,100)) +
-  scale_x_continuous(limits = c(0,20)) +
-  geom_point(aes(Fe2Fh_mMgL, Lp_pct, color = Degree), pch = 1, size = 3) +
-  #geom_point(aes(Fe2Fh_mMgL, mean*100), color = 'gray30', pch = 3, size = 3,
-  #data = FCR_BVR_all %>% filter(ID == 'Fh', Reservoir == 'FCR')) +
-  #geom_point(aes(Fe2Fh_mMgL, mean*100), color = 'gray30', pch = 5, size = 3,
-  #data = FCR_BVR_all %>% filter(ID == 'Fh', Reservoir == 'BVR')) +
-  scale_color_gradient(low = 'blue', high = 'red') +
-  ggtitle('OC Co-precip.') + guides(color = guide_colorbar('C/Fe'))
+Kt_standard <- read_delim('./pXRD/Standards/Kt_1550598.xy',
+                          delim = '      ') %>%
+  mutate(twoTheta = as.numeric(twoTheta)) %>%
+  select(-c(x)) %>% 
+  na.omit() %>% 
+  filter(twoTheta <= 10) %>% 
+  mutate(maxIntensity = max(Intensity),
+         Intensity = Intensity/maxIntensity,
+         Date = 'Kaolinite',
+         ID = 'Kaolinite',
+         Reservoir = NA,
+         Year = NA) |> 
+  select(-c(maxIntensity), twoTheta, Intensity, ID, Reservoir, Date, Year)
 
-FeIIPlot3 <- SynStudies1 %>%
-  filter(Type == 'Pure Fe(II)') %>% 
-  ggplot() + theme_bw() +
-  scale_y_continuous(limits = c(0,100)) +
-  scale_x_continuous(limits = c(0,20)) +
-  geom_point(aes(Fe2Fh_mMgL, Lp_pct), color = 'black', pch = 1, size = 3) +
-  #geom_point(aes(Fe2Fh_mMgL, mean*100), color = 'gray40', pch = 3, size = 2,
-  #data = FCR_BVR_all %>% filter(ID == 'Fh', Reservoir == 'FCR')) +
-  #geom_point(aes(Fe2Fh_mMgL, mean*100), color = 'gray40', pch = 5, size = 2,
-  #data = FCR_BVR_all %>% filter(ID == 'Fh', Reservoir == 'BVR')) +
-  ggtitle('Fe(II) Only')
+Qtz_standard <- read_delim('./pXRD/Standards/Qtz_1526860.xy',
+                           delim = '      ') %>%
+  mutate(twoTheta = as.numeric(twoTheta)) %>%
+  select(-c(x)) %>% 
+  na.omit() %>% 
+  filter(twoTheta <= 10) %>% 
+  mutate(maxIntensity = max(Intensity),
+         Intensity = (Intensity/maxIntensity) + 1,
+         Date = 'Quartz',
+         ID = 'Quartz',
+         Reservoir = NA,
+         Year = NA) |> 
+  select(-c(maxIntensity), twoTheta, Intensity, ID, Reservoir, Date, Year)
 
-FCRPlot3 <- FCR_BVR_all %>% 
-  filter(ID == 'Lp', Reservoir == 'FCR') %>% 
-  ggplot() + theme_bw() +
-  scale_y_continuous(limits = c(0,100)) +
-  scale_x_continuous(limits = c(0,20)) +
-  geom_point(aes(Fe2Fh_mMgL, mean*100), color = 'black', size = 3, pch = 0) +
-  scale_shape_manual(values = c(0, 2)) +
-  ggtitle('This study (HOx)')
+Brn_standard <- read_delim('./pXRD/Standards/Br_9001270.xy',
+                           delim = '      ') %>% 
+  mutate(twoTheta = as.numeric(twoTheta)) %>%
+  select(-c(x)) %>% 
+  na.omit() %>% 
+  filter(twoTheta <= 10) %>% 
+  mutate(maxIntensity = max(Intensity),
+         Intensity = (Intensity/maxIntensity) + 2,
+         Date = 'Birnessite',
+         ID = 'Birnessite',
+         Reservoir = NA,
+         Year = NA) |> 
+  select(-c(maxIntensity), twoTheta, Intensity, ID, Reservoir, Date, Year)
 
-BVRPlot3 <- FCR_BVR_all %>% 
-  filter(ID == 'Lp', Reservoir == 'BVR') %>% 
-  ggplot() + theme_bw() +
-  scale_y_continuous(limits = c(0,100)) +
-  scale_x_continuous(limits = c(0,20)) +
-  geom_point(aes(Fe2Fh_mMgL, mean*100), color = 'black', size = 3, pch = 2) +
-  scale_shape_manual(values = c(0, 2)) +
-  ggtitle('This study (Control)')
+mycolors <- c("2024-04-15" = "red",
+              "2024-04-29" = "#EC8239",
+              "2024-05-13" = "darkorange3",
+              "2024-05-27" = "#C79800",
+              "2024-06-10" = "gold2",
+              "2024-06-24" = "#AEA200",
+              "2024-07-08" = "chartreuse",
+              "2024-07-22" = "#64B200",
+              "2024-08-05" = "darkgreen",
+              "2024-08-19" = "#00C085",
+              "2024-09-02" = "cyan2",
+              "2024-09-17" = "#00B2F3",
+              "2024-09-23" = "dodgerblue3",
+              "2024-10-01" = "blue",
+              "2024-10-07" = "#00A6FF",
+              "2024-10-15" = "slateblue3",
+              "2024-10-21" = "#B385FF",
+              "2024-10-29" = "purple3",
+              "2024-11-05" = "magenta4",
+              "2024-11-19" = "magenta2",
+              "2024-12-03" = "hotpink1",
+              "2024-12-16" = "deeppink3",
+              "Ferrihydrite" = 'black',
+              "Goethite" = 'gray20',
+              "Lepidocrocite" = 'gray30',
+              "Birnessite" = 'gray40',
+              "Quartz" = 'gray50',
+              "Kaolinite" = 'gray60')
 
-ExtentCombo3 <- ggarrange(AlPlot3, SiPlot3, 
-                          OCPlot3, FeIIPlot3, 
-                          FCRPlot3, BVRPlot3,
-                          ncol = 2, nrow = 3, align = 'hv',
-                          labels = c('A', 'B', 
-                                     'C', 'D', 
-                                     'E', 'F')) %>% 
-  annotate_figure(top = text_grob('Lepidocrocite', size = 18))
+plot3 <- final_df3 %>%
+  full_join(metadata2) %>% 
+  mutate(Intensity = Intensity + 6,
+         Date = as.character(Date)) |> 
+  rbind(Fh_standard) |> 
+  rbind(Gt_standard) |> 
+  rbind(Lp_standard) |> 
+  rbind(Kt_standard) |> 
+  rbind(Qtz_standard) |> 
+  rbind(Brn_standard) |>
+  mutate(Date = factor(Date, levels = c("2024-04-15", "2024-04-29",
+                                  "2024-05-13", "2024-05-27",
+                                  "2024-06-10", "2024-06-24",
+                                  "2024-07-08",
+                                  "2024-07-22", "2024-08-05",
+                                  "2024-08-19", "2024-09-02",
+                                  "2024-09-17", "2024-09-23",
+                                  "2024-10-01", "2024-10-07",
+                                  "2024-10-15", "2024-10-21",
+                                  "2024-10-29", "2024-11-05",
+                                  "2024-11-19", "2024-12-03",
+                                  "2024-12-16", "Ferrihydrite",
+                                  "Goethite", "Lepidocrocite",
+                                  "Birnessite", "Quartz", "Kaolinite"))) |> 
+  ggplot() + theme_bw(base_size = 12) +
+  geom_line(aes(x = twoTheta, y = Intensity, color = as.factor(Date))) +
+  scale_color_manual(values = mycolors) +
+  geom_hline(yintercept = 6.5, linetype = 2) +
+  ggtitle('FCR') +
+  labs(color = 'Date', y = 'Intensity (arb.)', x = '2θ (0.2099 Å)')
 
-#####
 
-AlPlot4 <- SynStudies1 %>%
-  filter(Type == 'Al(III) Sub') %>% 
-  ggplot() + theme_bw() +
-  scale_y_continuous(limits = c(0,100)) +
-  scale_x_continuous(limits = c(0,20)) +
-  geom_point(aes(Fe2Fh_mMgL, Mt_pct, color = Degree), pch = 1, size = 3) +
-  # geom_point(aes(Fe2Fh_mMgL, mean*100), color = 'gray30', pch = 3, size = 3,
-  #            data = FCR_BVR_all %>% filter(ID == 'Fh', Reservoir == 'FCR')) +
-  # geom_point(aes(Fe2Fh_mMgL, mean*100), color = 'gray30', pch = 5, size = 3,
-  #            data = FCR_BVR_all %>% filter(ID == 'Fh', Reservoir == 'BVR')) +
-  scale_color_gradient(low = 'blue', high = 'red') +
-  ggtitle('Al(III) Substitution') + guides(color = guide_colorbar('Al/Fe'))
+plot4 <- final_df4 %>%
+  left_join(metadata2) %>% 
+  mutate(Intensity = Intensity + 6,
+         Date = as.character(Date)) |> 
+  rbind(Fh_standard) |> 
+  rbind(Gt_standard) |> 
+  rbind(Lp_standard) |> 
+  rbind(Kt_standard) |> 
+  rbind(Qtz_standard) |> 
+  rbind(Brn_standard) |> 
+  mutate(Date = factor(Date, levels = c("2024-04-15", "2024-04-29", "2024-05-13", "2024-05-27",
+                                        "2024-06-10", "2024-06-24", "2024-07-08", "2024-07-22",
+                                        "2024-08-19", "2024-09-02", "2024-09-23", "2024-10-07",
+                                        "2024-10-21", "2024-11-05", "2024-11-19", "2024-12-03",
+                                        "Ferrihydrite", "Goethite", "Lepidocrocite",
+                                        "Birnessite", "Quartz", "Kaolinite"))) |>
+  ggplot() + theme_bw(base_size = 12) +
+  geom_line(aes(x = twoTheta, y = Intensity, color = as.factor(Date))) +
+  scale_color_manual(values = mycolors) +
+  geom_hline(yintercept = 6.5, linetype = 2) +
+  ggtitle('BVR') +
+  labs(color = 'Date', y = 'Intensity (arb.)', x = '2θ (0.2099 Å)')
 
-SiPlot4 <- SynStudies1 %>%
-  filter(Type == 'Am. Silica') %>% 
-  ggplot() + theme_bw() +
-  scale_y_continuous(limits = c(0,100)) +
-  scale_x_continuous(limits = c(0,20)) +
-  geom_point(aes(Fe2Fh_mMgL, Mt_pct, color = Degree), pch = 1, size = 3,
-             position = position_dodge2(width = 0.3)) +
-  #geom_point(aes(Fe2Fh_mMgL, mean*100), color = 'gray30', pch = 3, size = 3,
-  #data = FCR_BVR_all %>% filter(ID == 'Fh', Reservoir == 'FCR')) +
-  #geom_point(aes(Fe2Fh_mMgL, mean*100), color = 'gray30', pch = 5, size = 3,
-  #data = FCR_BVR_all %>% filter(ID == 'Fh', Reservoir == 'BVR')) +
-  scale_color_gradientn(colors = c('blue', 'red'), values = c(0,0.1,0.75,1)) +
-  ggtitle('Am. Silica Ads.') + guides(color = guide_colorbar('Si/Fe'))
+pXRDplot <- ggarrange(plot3, plot4, ncol = 2, labels = c('A', 'B'), common.legend = TRUE,
+                      legend = 'right')
+ggsave(pXRDplot, file = 'pXRD_FCR_BVR_2024.png', height = 9, width = 9, units = 'in')
 
-OCPlot4 <- SynStudies1 %>%
-  filter(Type == 'OC Co-precip') %>% 
-  ggplot() + theme_bw() +
-  scale_y_continuous(limits = c(0,100)) +
-  scale_x_continuous(limits = c(0,20)) +
-  geom_point(aes(Fe2Fh_mMgL, Mt_pct, color = Degree), pch = 1, size = 3) +
-  #geom_point(aes(Fe2Fh_mMgL, mean*100), color = 'gray30', pch = 3, size = 3,
-  #data = FCR_BVR_all %>% filter(ID == 'Fh', Reservoir == 'FCR')) +
-  #geom_point(aes(Fe2Fh_mMgL, mean*100), color = 'gray30', pch = 5, size = 3,
-  #data = FCR_BVR_all %>% filter(ID == 'Fh', Reservoir == 'BVR')) +
-  scale_color_gradient(low = 'blue', high = 'red') +
-  ggtitle('OC Co-precip.') + guides(color = guide_colorbar('C/Fe'))
 
-FeIIPlot4 <- SynStudies1 %>%
-  filter(Type == 'Pure Fe(II)') %>% 
-  ggplot() + theme_bw() +
-  scale_y_continuous(limits = c(0,100)) +
-  scale_x_continuous(limits = c(0,20)) +
-  geom_point(aes(Fe2Fh_mMgL, Mt_pct), color = 'black', pch = 1, size = 3) +
-  #geom_point(aes(Fe2Fh_mMgL, mean*100), color = 'gray40', pch = 3, size = 2,
-  #data = FCR_BVR_all %>% filter(ID == 'Fh', Reservoir == 'FCR')) +
-  #geom_point(aes(Fe2Fh_mMgL, mean*100), color = 'gray40', pch = 5, size = 2,
-  #data = FCR_BVR_all %>% filter(ID == 'Fh', Reservoir == 'BVR')) +
-  ggtitle('Fe(II) Only')
+swatchplot(
+  "Normal vision" = mycolors,
+  "Deuteranopia"  = deutan(mycolors),
+  "Protanopia"    = protan(mycolors),
+  "Tritanopia"    = tritan(mycolors)
+)
 
-FCRPlot4 <- FCR_BVR_all %>% 
-  filter(ID == 'Mt', Reservoir == 'FCR') %>% 
-  ggplot() + theme_bw() +
-  scale_y_continuous(limits = c(0,100)) +
-  scale_x_continuous(limits = c(0,20)) +
-  geom_point(aes(Fe2Fh_mMgL, mean*100), color = 'black', size = 3, pch = 0) +
-  scale_shape_manual(values = c(0, 2)) +
-  ggtitle('This study (HOx)')
 
-BVRPlot4 <- FCR_BVR_all %>% 
-  filter(ID == 'Mt', Reservoir == 'BVR') %>% 
-  ggplot() + theme_bw() +
-  scale_y_continuous(limits = c(0,100)) +
-  scale_x_continuous(limits = c(0,20)) +
-  geom_point(aes(Fe2Fh_mMgL, mean*100), color = 'black', size = 3, pch = 2) +
-  scale_shape_manual(values = c(0, 2)) +
-  ggtitle('This study (Control)')
 
-ExtentCombo4 <- ggarrange(AlPlot4, SiPlot4, 
-                          OCPlot4, FeIIPlot4, 
-                          FCRPlot4, BVRPlot4,
-                          ncol = 2, nrow = 3, align = 'hv',
-                          labels = c('A', 'B', 
-                                     'C', 'D', 
-                                     'E', 'F')) %>% 
-  annotate_figure(top = text_grob('Magnetite', size = 18))
