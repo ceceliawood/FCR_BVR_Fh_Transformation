@@ -82,8 +82,10 @@ mycolors2 <- c("#00B6EB", "#00C094", "#53B400", "#C49A00", "#F8766D")
 
 #twoPlot2 <- ggarrange(plot2a, plot4a, nrow = 1,
 #                     common.legend = TRUE, legend = 'bottom')
+edi_access_key <- Sys.getenv("EDI_ACCESS_KEY")
 
-metals <- read_csv("https://pasta.lternet.edu/package/data/eml/edi/455/9/9a072c4e4af39f96f60954fc4f7d8be5")
+metals <- read_csv(paste0("https://pasta.lternet.edu/package/data/eml/edi/455/9/9a072c4e4af39f96f60954fc4f7d8be5",
+                          "?key=", edi_access_key))
 
 Fe_conc <- metals %>% 
   filter(DateTime >= as.Date('2024-01-01 00:00:00'),
@@ -133,6 +135,12 @@ ts_15r_metadata <- ts_15r %>%
   mutate(ID = factor(ID, levels = c('amSi', 'Kt', 'Br', 'Mt', 'Lp', 'Gt', 'Fh')),
          r = 15) %>% 
   filter(Year == 2024)
+
+
+ts_15_summary <- ts_15r_metadata |> 
+  group_by(Reservoir, ID) |> 
+  summarise(MinProp = round(min(mean), digits = 3),
+            MaxProp = round(max(mean), digits = 3))
 
 FCR_RMSE <- ts_15r_metadata %>% 
   filter(Reservoir == 'FCR') %>%
@@ -223,9 +231,9 @@ coeff_table_smol_BVR <- ts_15r_metadata %>%
 
 
 
-CN_metals_raw <- read_csv('CN_Metals_Flux_2018_2024.csv')
+SedTraps <- read_csv(paste0("https://pasta.lternet.edu/package/data/eml/edi/1474/9/f9a1a4394cb164207f4983b16ae32cac", "?key=", edi_access_key))
 
-metals2 <- CN_metals_raw %>% 
+metals2 <- SedTraps %>% 
   select(Date, Reservoir, Depth_m, Duration_days,
          CombinedFilterVol_L, CombinedCollectionVol_L,
          CombinedSedMass_g, TFe_g, TFeFlux_gm2d,
@@ -280,9 +288,14 @@ FhRates <- metals2 %>%
   select(Date, Reservoir, Duration_days, AvgFh_gL) %>%
   rename('SedDuration_days' = 'Duration_days') %>% 
   mutate(TrapStart = Date - SedDuration_days,
-         Fh_gLd = AvgFh_gL/SedDuration_days) %>% 
-  select(TrapStart, Date, Reservoir, Fh_gLd)
+         Fh_gLd = AvgFh_gL/SedDuration_days,
+         Fh_mMs = Fh_gLd/8726.4) %>% 
+  select(TrapStart, Date, Reservoir, Fh_gLd, Fh_mMs, SedDuration_days)
 
+FhRates_summary <- FhRates |> 
+  group_by(Reservoir) |> 
+  summarise(MinFh_mMs = round(min(Fh_mMs), digits = 8),
+            MaxFh_mMs = round(max(Fh_mMs), digits = 8))
 
 SedFeConc <- metals2 %>% 
   select(Date, Reservoir, Duration_days, AvgSed_g, AvgFeSedRatio, AvgFh_gL) %>%
