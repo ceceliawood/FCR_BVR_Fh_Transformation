@@ -55,24 +55,6 @@ metadata <- read_csv('./PDF Data/SampleKey.csv') %>%
          Year = as.factor(Year)) %>% 
   rename('Sample' = 'ID')
 
-#ts_fullr <- run_lasso(data_dir = data_dir, rLim1 = 0.75, rLim2 = 30, 
-#                         components = Components1)
-
-#ts_fullr_metadata <- ts_fullr %>%  
-#  left_join(metadata) %>%
-#  na.omit() %>% 
-#  arrange(Date) %>% 
-#  mutate(ID = factor(ID, levels = c('amSi', 'Kt', 'Br', 'Mt', 'Lp', 'Gt', 'Fh')))
-
-# LpGtSum <- ts_fullr_metadata %>% 
-#   filter(ID == 'Lp' | ID == 'Gt') %>% 
-#   group_by(Sample, Reservoir, Date, Year) %>% 
-#   summarise(LpGtSum = sum(mean, na.rm = TRUE),
-#             LpGtCI_low = sum(lower, na.rm = TRUE),
-#             LpGtCI_up = sum(upper, na.rm = TRUE)) %>% 
-#   ungroup() %>% 
-#   na.omit()
-
 
 
 mycolors <- c("gray90", "gray70", "#00B6EB", "#00C094", "#53B400", "#C49A00", "#F8766D")
@@ -80,8 +62,6 @@ mycolors2 <- c("#00B6EB", "#00C094", "#53B400", "#C49A00", "#F8766D")
 
 
 
-#twoPlot2 <- ggarrange(plot2a, plot4a, nrow = 1,
-#                     common.legend = TRUE, legend = 'bottom')
 edi_access_key <- Sys.getenv("EDI_ACCESS_KEY")
 
 metals <- read_csv(paste0("https://pasta.lternet.edu/package/data/eml/edi/455/9/9a072c4e4af39f96f60954fc4f7d8be5",
@@ -442,50 +422,50 @@ LpGtSum <- ts_15r_metadata %>%
   na.omit()
 
 
-FhFullPlot1 <- ts_fullr_metadata %>%
-  filter(Year == 2024 & Reservoir == 'FCR',
-         ID != 'LpGtSum') %>% 
-  na.omit() %>% 
-  ggplot() +
-  theme_bw(base_size = 12) + theme(legend.position = 'none') +
-  ggtitle('FCR 2024') +
-  #facet_grid(rows = vars(Year), cols = vars(Reservoir)) +
-  scale_x_date(limits = c(as.Date('2024-04-01'), as.Date('2024-12-16')), 
-               date_breaks = '2 months', date_labels = '%b') +
-  geom_col(aes(x = Date, y = mean, fill = ID), color = 'gray30', just = 1) +
-  scale_fill_manual(values = mycolors) +
-  scale_y_continuous(sec.axis = sec_axis(name = 'Fe(II)/Fh (mmol/g)', transform = ~.*20)) +
-  geom_line(aes(Date, Fe2Fh_mMgL/20), color = 'black', data = FCRFeFh,
-            linewidth = 1.1) +
-  #geom_point(aes(Date-5, y), data = RMSE %>% filter(Reservoir == 'FCR'),
-  #shape = '*', size = 3) +
-  ylab('Proportion') +
-  #labels = c('Lepidocrocite', 'Goethite', 'Ferrihydrite')) +
-  #ylab('Relative Percent of Fe-Bearing Minerals') +
-  labs(fill = '') + xlab('')
+# FhFullPlot1 <- ts_fullr_metadata %>%
+#   filter(Year == 2024 & Reservoir == 'FCR',
+#          ID != 'LpGtSum') %>% 
+#   na.omit() %>% 
+#   ggplot() +
+#   theme_bw(base_size = 12) + theme(legend.position = 'none') +
+#   ggtitle('FCR 2024') +
+#   #facet_grid(rows = vars(Year), cols = vars(Reservoir)) +
+#   scale_x_date(limits = c(as.Date('2024-04-01'), as.Date('2024-12-16')), 
+#                date_breaks = '2 months', date_labels = '%b') +
+#   geom_col(aes(x = Date, y = mean, fill = ID), color = 'gray30', just = 1) +
+#   scale_fill_manual(values = mycolors) +
+#   scale_y_continuous(sec.axis = sec_axis(name = 'Fe(II)/Fh (mmol/g)', transform = ~.*20)) +
+#   geom_line(aes(Date, Fe2Fh_mMgL/20), color = 'black', data = FCRFeFh,
+#             linewidth = 1.1) +
+#   #geom_point(aes(Date-5, y), data = RMSE %>% filter(Reservoir == 'FCR'),
+#   #shape = '*', size = 3) +
+#   ylab('Proportion') +
+#   #labels = c('Lepidocrocite', 'Goethite', 'Ferrihydrite')) +
+#   #ylab('Relative Percent of Fe-Bearing Minerals') +
+#   labs(fill = '') + xlab('')
 
 
 
-FhFullPlot2 <- ts_fullr_metadata %>%
-  filter(Year == 2024 & Reservoir == 'BVR',
-         ID != 'LpGtSum') %>% 
-  na.omit() %>% 
-  ggplot() +
-  theme_bw(base_size = 12) +
-  scale_y_continuous(sec.axis = sec_axis(transform = ~. *20, name = 'Fe(II)/Fh (mmol/g)')) +
-  #facet_grid(rows = vars(Year), cols = vars(Reservoir)) +
-  scale_x_date(limits = c(as.Date('2024-04-01'), as.Date('2024-12-16')), 
-               date_breaks = '2 months', date_labels = '%b') +
-  geom_col(aes(x = Date, y = mean, fill = ID), color = 'gray30', just = 1) +
-  geom_line(aes(Date, Fe2Fh_mMgL/20), color = 'black', data = BVRFeFh,
-            linewidth = 1.1) +
-  scale_fill_manual(values = mycolors) +
-  #geom_point(aes(Date-5, y), data = RMSE %>% filter(Reservoir == 'FCR'),
-  #shape = '*', size = 3) +
-  #labels = c('Lepidocrocite', 'Goethite', 'Ferrihydrite')) +
-  ylab('Proportion') +
-  ggtitle('BVR 2024') + xlab('') +
-  theme(legend.position = 'right') + labs(fill = '')
+# FhFullPlot2 <- ts_fullr_metadata %>%
+#   filter(Year == 2024 & Reservoir == 'BVR',
+#          ID != 'LpGtSum') %>% 
+#   na.omit() %>% 
+#   ggplot() +
+#   theme_bw(base_size = 12) +
+#   scale_y_continuous(sec.axis = sec_axis(transform = ~. *20, name = 'Fe(II)/Fh (mmol/g)')) +
+#   #facet_grid(rows = vars(Year), cols = vars(Reservoir)) +
+#   scale_x_date(limits = c(as.Date('2024-04-01'), as.Date('2024-12-16')), 
+#                date_breaks = '2 months', date_labels = '%b') +
+#   geom_col(aes(x = Date, y = mean, fill = ID), color = 'gray30', just = 1) +
+#   geom_line(aes(Date, Fe2Fh_mMgL/20), color = 'black', data = BVRFeFh,
+#             linewidth = 1.1) +
+#   scale_fill_manual(values = mycolors) +
+#   #geom_point(aes(Date-5, y), data = RMSE %>% filter(Reservoir == 'FCR'),
+#   #shape = '*', size = 3) +
+#   #labels = c('Lepidocrocite', 'Goethite', 'Ferrihydrite')) +
+#   ylab('Proportion') +
+#   ggtitle('BVR 2024') + xlab('') +
+#   theme(legend.position = 'right') + labs(fill = '')
 
 
 
