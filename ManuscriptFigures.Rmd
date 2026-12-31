@@ -6,7 +6,7 @@ output: html_document
 ---
 
 ```{r setup, include=FALSE}
-if (!require("pacman")) install.packages("pacman")
+if (!require("pacman")) install.packages("pacman", repos = "https://cloud.r-project.org")
 pacman::p_load(lubridate,tidyverse, ggplot2, ggpubr, EDIutils, readxl, glmnet, ISLR, gt, gtExtras, scales, colorspace, deSolve, minpack.lm, ggrepel,
                ggtext, showtext, ggpubr, REdaS, vroom)
 
