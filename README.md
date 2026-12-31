@@ -9,7 +9,7 @@ Carey, C.C. and A. Breef-Pilz. 2026. Time series of high-frequency sensor data m
 
 Carey, C.C., D.W. Howard, K.K. Hoffman, M. Popescu, A. Breef-Pilz, and F.M. Iannucci. 2025. Water chemistry time series for Beaverdam Reservoir, Carvins Cove Reservoir, Falling Creek Reservoir, Gatewood Reservoir, and Spring Hollow Reservoir in southwestern Virginia, USA 2013-2024 ver 13. Environmental Data Initiative. https://doi.org/10.6073/pasta/39db9e3463ae02d9e756e258ff5afb0e
 
-Schreiber, M.E., C.E. Bauer, C.E. Wood, A. Breef-Pilz, M. Centofanti, E.M. Tipper, and T. Wendell. 2026. Sediment trap time series data for Beaverdam Reservoir and Falling Creek Reservoir in southwestern Virginia, USA 2018 through 2024 ver 1. Environmental Data Initiative. https://doi.org/DOI_PLACE_HOLDER
+Schreiber, M.E., C.E. Wood, C.E. Bauer, A. Breef-Pilz, F.M. Iannucci, D.X. Edwards, M. Centofanti, G.K. Haynie, E.M. Tipper, and T. Wendell. 2026. Sediment trap time series data for Beaverdam Reservoir and Falling Creek Reservoir in southwestern Virginia, USA 2018 through 2024 ver 9. Environmental Data Initiative. https://doi.org/10.6073/pasta/62a175b4dba695281facab1effa6172b
 
 Carey, C.C., A. Breef-Pilz, D.X. Edwards, Q. Campbell, S.E. Kenny, and E. Walters. 2026. Secchi depth data and discrete depth profiles of water temperature, dissolved oxygen, conductivity, specific conductance, photosynthetic active radiation, oxidation-reduction potential, and pH for Beaverdam Reservoir, Carvins Cove Reservoir, Falling Creek Reservoir, Gatewood Reservoir, and Spring Hollow Reservoir in southwestern Virginia, USA 2013-2025 ver 14. Environmental Data Initiative. https://doi.org/10.6073/pasta/b20ba95d3667532e4dd8bede8a00ab52
 
