@@ -1,20 +1,26 @@
 ---
-title: "ManuscriptFigures"
+title: "Figures for 'Ferrihydrite Transformation in Freshwater Reservoirs: Effects of Hypolimnetic Oxygenation and Seasonal Redox Dynamics'"
 author: "CEW"
-date: "2026-03-15"
+date: "2026-21-31"
 output: html_document
 ---
 
 ```{r setup, include=FALSE}
 if (!require("pacman")) install.packages("pacman")
-pacman::p_load(lubridate,tidyverse, ggplot2, ggpubr, EDIutils, readxl, glmnet, ISLR, gt, gtExtras, scales, colorspace)
+pacman::p_load(lubridate,tidyverse, ggplot2, ggpubr, EDIutils, readxl, glmnet, ISLR, gt, gtExtras, scales, colorspace, deSolve, minpack.lm, ggrepel,
+               ggtext, showtext, ggpubr, REdaS, vroom)
 
-edi_access_key = Sys.getenv("EDI_ACCESS_KEY")
+
+edi_access_key <- "eVN6gXooGZDfldh768wRf5CLhRg"
+#Note! This EDI access key has been provided for this repository, but is set to expire 12-30-2027
+#to create a new access key for accessing EDI data please visit https://edirepository.org/user-guides/iam#working-with-api-access-keys
 
 login(key = edi_access_key)
 ```
 
 ```{r Read files in}
+# note that this will take a long time because the datasets are quite large
+
 metals <- read_data_entity(packageId = 'edi.455.9', 
                            entityId = '9a072c4e4af39f96f60954fc4f7d8be5') |> 
   read_csv()
@@ -36,61 +42,11 @@ CTD <- read_csv(paste0("https://pasta.lternet.edu/package/data/eml/edi/200/16/d8
 
 EDS <- read.csv('TEM_EDS_spotdata.csv')
 
-SynStudies <- read_csv('SyntheticStudiesList.csv')
-
-Ferrozine <- read_csv(paste0("https://pasta.lternet.edu/package/data/eml/edi/607/0/86bc3dc8c1eafe36e6935f8a858a7b27","?key=",edi_access_key))
-
-DissolvedSilica <- read_csv(paste0("https://pasta.lternet.edu/package/data/eml/edi/542/1/791ec9ca0f1cb9361fa6a03fae8dfc95","?key=",edi_access_key))
-
 FeOC_all <- read_csv(paste0("https://pasta.lternet.edu/package/data/eml/edi/1299/1/b659e7b16c67504da4554568abc9d841",
                    "?key=", edi_access_key))
 ```
 
-```{r Water chem figure prep}
-ICP_Si <- metals %>%
-  filter(Site == 50,
-         Reservoir == 'FCR' | Reservoir == 'BVR',
-         year(DateTime) == '2024',
-         Depth_m >= 6) %>%
-  select(Reservoir, Site, DateTime, Depth_m, TSi_mgL, SSi_mgL) %>% 
-  mutate(Year = as.factor(year(DateTime)),
-         Date = date(DateTime)) %>% 
-  group_by(Reservoir, Site, Date) %>% 
-  summarise(AvgHypTSi_mgL = mean(TSi_mgL, na.rm = TRUE),
-            AvgHypSSi_mgL = mean(SSi_mgL, na.rm = TRUE)) %>% 
-  na.omit()
-
-ICP_Mn <- metals %>% 
-  filter(Site == 50,
-         Reservoir == 'FCR' | Reservoir == 'BVR',
-         year(DateTime) == '2024',
-         Depth_m >= 6) %>%
-  select(Reservoir, Site, DateTime, Depth_m, TMn_mgL, SMn_mgL) %>% 
-  mutate(Year = as.factor(year(DateTime)),
-         Date = date(DateTime)) %>% 
-  group_by(Reservoir, Site, Date) %>% 
-  summarise(AvgHypTMn_mgL = mean(TMn_mgL, na.rm = TRUE),
-            AvgHypSMn_mgL = mean(SMn_mgL, na.rm = TRUE)) %>% 
-  na.omit() |> 
-  pivot_longer(cols = 'AvgHypTMn_mgL':'AvgHypSMn_mgL',
-               names_to = 'Filter',
-               values_to = 'Concentration_mgL') %>% 
-  mutate(Filter = factor(Filter, levels = c('AvgHypTMn_mgL', 'AvgHypSMn_mgL'),
-                         labels = c('Total', 'Soluble')))
-
-ICP_Al <- metals %>% 
-  filter(Site == 50,
-         Reservoir == 'FCR' | Reservoir == 'BVR',
-         year(DateTime) == '2024',
-         Depth_m >= 9) %>%
-  select(Reservoir, Site, DateTime, Depth_m, TAl_mgL, SAl_mgL) %>% 
-  mutate(Year = as.factor(year(DateTime)),
-         Date = date(DateTime)) %>% 
-  group_by(Reservoir, Site, Date) %>% 
-  summarise(AvgHypTAl_mgL = mean(TAl_mgL, na.rm = TRUE),
-            AvgHypSAl_mgL = mean(SAl_mgL, na.rm = TRUE)) %>% 
-  na.omit() 
-
+```{r Figure 3: Water chem figure prep}
 ICP_Fe <- metals %>% 
   filter(Site == 50,
          Reservoir == 'FCR' | Reservoir == 'BVR',
@@ -171,59 +127,8 @@ BVR_CTD <- CTD_2024 %>%
 BVR_CTD_dates <- BVR_CTD$Date
 
 '%!in%' <- function(x,y)!('%in%'(x,y))
-
-Handhelds_pH <- Handhelds |> 
-  filter(Reservoir == 'FCR' | Reservoir == 'BVR',
-         Site == 50,
-         year(DateTime) == 2024,
-         Depth_m >= 6) |> 
-  mutate(Date = date(DateTime)) |>
-  group_by(Reservoir, Site, Date) %>% 
-  summarise(AvgHyp_pH = mean(pH, na.rm = TRUE)) %>% 
-  ungroup() %>% 
-  mutate(AvgHyp_pH = na_if(AvgHyp_pH, NaN),
-         Method = 'pH Probe',
-         Reservoir = factor(Reservoir, levels = c('BVR', 'FCR'), 
-                            labels = c('BVR (Reference)', 'FCR (HOx)'))) %>% 
-  na.omit()
   
 
-Handhelds_2024 <- Handhelds %>% 
-  filter(Reservoir == 'FCR' | Reservoir == 'BVR',
-         Site == 50,
-         year(DateTime) == 2024,
-         Depth_m >= 6) %>%
-  mutate(Date = date(DateTime),
-         Date = if_else(Date %in% FCR_CTD_dates & Reservoir == 'FCR', NA, Date),
-         Date = if_else(Date %in% BVR_CTD_dates & Reservoir == 'BVR', NA, Date)) %>%
-  group_by(Reservoir, Site, Date) %>% 
-  summarise(AvgHyp_pH = mean(pH, na.rm = TRUE)) %>% 
-  ungroup() %>% 
-  mutate(AvgHyp_pH = na_if(AvgHyp_pH, NaN),
-         Method = 'pH Probe') %>% 
-  na.omit()
-
-pH <- rbind(Handhelds_2024, CTD_2024)
-
-  
-FeMnFluxes <- SedTraps %>%
-  filter(Depth_m >= 8,
-         year(Date) == 2024) %>%
-  select(Reservoir, Date, Site, TFeFlux_gm2d, TMnFlux_gm2d) %>% 
-  na.omit() %>% 
-  group_by(Reservoir, Date, Site) %>% 
-  summarise(AvgTFeFlux_gm2d = mean(TFeFlux_gm2d),
-            AvgTMnFlux_gm2d = mean(TMnFlux_gm2d)) %>% 
-  ungroup()
-
-FeMnFluxSummary <- FeMnFluxes |> 
-  group_by(Reservoir) |> 
-  summarise(MinFe = min(AvgTFeFlux_gm2d),
-            MaxFe = max(AvgTFeFlux_gm2d),
-            MeanFe = mean(AvgTFeFlux_gm2d),
-            MinMn = min(AvgTMnFlux_gm2d),
-            MaxMn = max(AvgTMnFlux_gm2d),
-            MeanMn = mean(AvgTMnFlux_gm2d))
 
 HOxBoxes <- tibble(
   xmin = as.Date('2024-02-16'),
@@ -270,7 +175,7 @@ TOC <- SedTraps |>
          Depth_m == 8) |> 
   select(Reservoir, Date, Site, Duration_days, TOC_g, TFe_g) |> 
   group_by(Reservoir, Date, Site, Duration_days) |> 
-  summarise(AvgTOC_g = mean(TOC_g, na.rm = TRUE),
+  summarise(AvgTOC_g = (mean(TOC_g, na.rm = TRUE)/2), #TOC_g is the mass in two traps, see EDI methods
             AvgTFe_g = mean(TFe_g, na.rm = TRUE)) |> 
   ungroup() |> # using Fe_OC (% sediment OC) from Lewis et al. 2023
   mutate(Fe_assoc_C_g = if_else(Reservoir == 'BVR', AvgTOC_g*0.091, NA),
@@ -280,7 +185,7 @@ TOC <- SedTraps |>
          CFe_molmol = Fe_assoc_C_mol/TFe_mol) 
 ```
 
-```{r water chem plot}
+```{r Figure 3: water chem plot}
 
 PlotTemplate <- function(data, vline1, vline2) {
   ggplot(data) +
@@ -396,169 +301,149 @@ ggsave(WaterChemPlot2, file = 'WaterChem2_FCR_BVR_2024.png', height = 6,
        width = 12, units = 'in')
 ```
 
-```{r EDS summary}
-EDS_summary <- EDS %>%
-  select(-c(Counts)) %>% 
-  mutate(Element = gsub(Element, pattern = '  K', replacement = ''),
-         Element = gsub(Element, pattern = ' K', replacement = ''),
-         Element = gsub(Element, pattern = ' L', replacement = ''),
-         Element = gsub(Element, pattern = ' M', replacement = '')) %>%
-  pivot_wider(values_from = AtomPct, names_from = Element) %>%
-  mutate(across(!Reservoir & !PointID & !Fe, ~ .x/Fe, .names = "{.col}_FeRatio")) %>%
-  select(Reservoir, PointID, ends_with('FeRatio')) %>%
-  pivot_longer(cols = ends_with('FeRatio'), names_to = 'Element', values_to = 'AtomPct') %>% 
+```{r Figure 4: pXRD plotting}
+
+tth_to_Q <- function(twoTheta, wavelength = 0.2099) {
+  4 * pi * sin((twoTheta / 2) * pi / 180) / wavelength
+}
+
+Fh_standard <- read_delim('./pXRD/sample3_Fh_redo.chi', skip = 1,
+                          delim = '   ') %>%
+  mutate(twoTheta = as.numeric(twoTheta)) %>% 
+  filter(twoTheta >= 1) %>%
+  mutate(maxIntensity = max(Intensity),
+         Intensity = Intensity/maxIntensity,
+         Q = tth_to_Q(twoTheta),
+         d = 2*pi/Q)
+
+
+Gt_standard <- read_delim('./pXRD/Standards/Gt_1008766.xy',
+                          delim = '      ') %>%
+  mutate(twoTheta = as.numeric(twoTheta)) %>%
+  select(-c(x)) %>% 
   na.omit() %>% 
-  group_by(Reservoir, Element) %>%
-  summarise(AvgAtomPct = round(mean(AtomPct, na.rm = TRUE), digits = 3),
-            StdDevAtomPct = round(sd(AtomPct, na.rm = TRUE), digits = 3)) %>% 
+  filter(twoTheta <= 10) %>% 
+  mutate(maxIntensity = max(Intensity),
+         Intensity = Intensity/maxIntensity,
+         Q = tth_to_Q(twoTheta),
+         d = 2*pi/Q)
+
+Lp_standard <- read_delim('./pXRD/Standards/Lp_1011026.xy',
+                          delim = '      ') %>%
+  mutate(twoTheta = as.numeric(twoTheta)) %>%
+  select(-c(x)) %>% 
   na.omit() %>% 
-  ungroup() %>% 
-  mutate(Element = gsub(Element, pattern = '_FeRatio', replacement = '/Fe'),
-         Mol_pct = paste(AvgAtomPct, ' ± ', StdDevAtomPct)) %>% 
-  select(Reservoir, Element, Mol_pct) %>% 
-  pivot_wider(names_from = Element, values_from = Mol_pct)
-
-  
+  filter(twoTheta <= 10) %>% 
+  mutate(maxIntensity = max(Intensity),
+         Intensity = Intensity/maxIntensity,
+         Q = tth_to_Q(twoTheta),
+         d = 2*pi/Q)
 
 
-```
+Kt_standard <- read_delim('./pXRD/Standards/Kt_1550598.xy',
+                          delim = '      ') %>%
+  mutate(twoTheta = as.numeric(twoTheta)) %>%
+  select(-c(x)) %>% 
+  na.omit() %>% 
+  filter(twoTheta <= 10) %>% 
+  mutate(maxIntensity = max(Intensity),
+         Intensity = Intensity/maxIntensity,
+         Q = tth_to_Q(twoTheta),
+         d = 2*pi/Q)
 
-```{r literature plot}
-SynStudies1 <- SynStudies %>% 
-  mutate(Type = 'Pure Fe(II)',
-         Type = if_else(SiFe_molmol > 0, 'Am. Silica', Type),
-         Type = if_else(Al_molpercent > 0, 'Al(III) Sub', Type),
-         Type = if_else(CFe_molmol > 0, 'OC Co-precip', Type),
-         Degree = 0,
-         Degree = if_else(SiFe_molmol > 0, SiFe_molmol, Degree),
-         Degree = if_else(Al_molpercent > 0, Al_molpercent/100, Degree),
-         Degree = if_else(CFe_molmol > 0, CFe_molmol, Degree),
-         LogDegree = log10(Degree))
+Qtz_standard <- read_delim('./pXRD/Standards/Qtz_1526860.xy',
+                          delim = '      ') %>%
+  mutate(twoTheta = as.numeric(twoTheta)) %>%
+  select(-c(x)) %>% 
+  na.omit() %>% 
+  filter(twoTheta <= 10) %>% 
+  mutate(maxIntensity = max(Intensity),
+         Intensity = Intensity/maxIntensity,
+         Q = tth_to_Q(twoTheta),
+         d = 2*pi/Q)
 
-ExtentBoxPlot <- SynStudies1 %>% 
-  ggplot() +
-  geom_boxplot(aes(Type, Fh_pct, color = Type))
+Brn_standard <- read_delim('./pXRD/Standards/Br_9001270.xy',
+                           delim = '      ') %>% 
+  mutate(twoTheta = as.numeric(twoTheta)) %>%
+  select(-c(x)) %>% 
+  na.omit() %>% 
+  filter(twoTheta <= 10) %>% 
+  mutate(maxIntensity = max(Intensity),
+         Intensity = Intensity/maxIntensity,
+         Q = tth_to_Q(twoTheta),
+         d = 2*pi/Q)
 
-ExtentByTreatment <- SynStudies1 %>% 
-  ggplot() +
-  facet_wrap(facets = vars(Type)) +
-  geom_point(aes(Fe2Fh_mMgL, Fh_pct, color = log10(Degree), size = log10(Degree + 0.1)), pch = 1) +
-  scale_color_gradient(low = 'blue', high = 'red')
 
-AlPlot <- SynStudies1 %>%
-  filter(Type == 'Al(III) Sub') %>% 
-  ggplot() + theme_bw() +
-  scale_y_continuous(limits = c(0,100)) +
-  scale_x_continuous(limits = c(0,20)) +
-  geom_point(aes(Fe2Fh_mMgL, Fh_pct, color = log10(Degree)), pch = 1, size = 3) +
-  scale_color_gradient(low = 'blue', high = 'red') +
-  ggtitle('Al(III) Substitution') + guides(color = guide_colorbar('log(Al/Fe)'))
+BVR_1 <- read_delim('./pXRD/24B_06_sub_blank1_mask_redo.chi',
+                           delim = '   ', skip = 1) %>% 
+  mutate(twoTheta = as.numeric(twoTheta)) %>%
+  na.omit() %>% 
+  filter(twoTheta <= 10,
+         twoTheta >= 1) %>%
+  mutate(maxIntensity = max(Intensity),
+         Intensity = Intensity/maxIntensity,
+         Q = tth_to_Q(twoTheta))
 
-SiPlot <- SynStudies1 %>%
-  filter(Type == 'Am. Silica') %>% 
-  ggplot() + theme_bw() +
-  scale_y_continuous(limits = c(0,100)) +
-  scale_x_continuous(limits = c(0,20)) +
-  geom_point(aes(Fe2Fh_mMgL, Fh_pct, color = log10(Degree)), pch = 1, size = 3,
-             position = position_dodge2(width = 0.05)) +
-  scale_color_gradient(low = 'blue', high = 'red') +
-  ggtitle('Am. Silica Ads.') + guides(color = guide_colorbar('log(Si/Fe)'))
+FCR_1 <- read_delim('./pXRD/24F_17_sub_blank1_ma.chi',
+                           delim = '   ', skip = 1) %>% 
+  mutate(twoTheta = as.numeric(twoTheta)) %>%
+  na.omit() %>% 
+  filter(twoTheta <= 10,
+         twoTheta >= 1) %>% 
+  mutate(maxIntensity = max(Intensity),
+         Intensity = Intensity/maxIntensity,
+         Q = tth_to_Q(twoTheta))
 
-OCPlot <- SynStudies1 %>%
-  filter(Type == 'OC Co-precip') %>% 
-  ggplot() + theme_bw() +
-  scale_y_continuous(limits = c(0,100)) +
-  scale_x_continuous(limits = c(0,20)) +
-  geom_point(aes(Fe2Fh_mMgL, Fh_pct, color = log10(Degree)), pch = 1, size = 3) +
-  scale_color_gradient(low = 'blue', high = 'red') +
-  ggtitle('OC Co-precip.') + guides(color = guide_colorbar('log(C/Fe)'))
 
-FeIIPlot <- SynStudies1 %>%
-  filter(Type == 'Pure Fe(II)') %>% 
-  ggplot() + theme_bw() +
-  scale_y_continuous(limits = c(0,100)) +
-  scale_x_continuous(limits = c(0,20)) +
-  geom_point(aes(Fe2Fh_mMgL, Fh_pct), color = 'black', pch = 1, size = 3) +
-  ggtitle('Fe(II) Only')
+ZoomPlot <- ggplot() +
+  theme_bw(base_size = 12) + ylab('Intensity (arb.)') +
+  scale_x_continuous(limits = c(0.5,6.75), n.breaks = 14, name = 'Q (1/\u00c5)',
+                     sec.axis = sec_axis(~ (2*pi)/., 
+                                         breaks = c(12.6, 6.28, 4.18, 3.14, 2.51, 2.09, 1.79, 1.57, 1.39, 1.25, 1.14, 1.05, 0.96, 0.90),
+                                         name = 'd (\u00c5)')) +
+  geom_line(aes(Q, Intensity + 6.2), data = BVR_1) +
+  geom_line(aes(Q, Intensity + 7.5), data = FCR_1) +
+  geom_line(aes(Q, (Intensity*0.6) + 5.4), 
+            data = Fh_standard %>% filter(twoTheta <= 10)) +
+  geom_line(aes(Q, (Intensity*0.9) + 0), color = 'gray50', 
+            data = Kt_standard) +
+  geom_line(aes(Q, (Intensity*0.9) + 1), color = 'gray50',
+            data = Qtz_standard) +
+  geom_line(aes(Q, (Intensity*0.9) + 2), color = 'gray50',
+            data = Brn_standard) +
+  geom_line(aes(Q, (Intensity*0.9) + 3), color = 'gray50',
+            data = Gt_standard) +
+  geom_line(aes(Q, (Intensity*0.9) + 4), color = 'gray50',
+            data = Lp_standard) +
+  geom_hline(yintercept = 5, linetype = 2, color = 'gray70') +
+  # add birnessite
+  geom_text(aes(label = 'Ferrihydrite Std.', x = 5.5, y = 5.55), nudge_x = 0.5) +
+  geom_text(aes(label = 'Goethite Std.', x = 5.25, y = 3.25), nudge_x = 0.65) +
+  geom_text(aes(label = 'Kaolinite Std.', x = 5.3, y = 0.25), nudge_x = 0.6) +
+  geom_text(aes(label = 'Lepidocrocite Std.', x = 5.6, y = 4.25), nudge_x = 0.45) +
+  geom_text(aes(label = 'Birnessite Std.', x = 5.35, y = 2.25), nudge_x = 0.58) +
+  geom_text(aes(label = 'Quartz Std.', x = 5.15, y = 1.25), nudge_x = 0.7) +
+  geom_text(aes(label = 'BVR 2024-06-24', x = 5.5, y = 6.55), nudge_x = 0.5) +
+  geom_text(aes(label = 'FCR 2024-12-03', x = 5.5, y = 7.55), nudge_x = 0.5)
 
-ExtentCombo <- ggarrange(AlPlot, SiPlot, OCPlot, FeIIPlot,
-                         ncol = 2, nrow = 2, align = 'hv',
-                         labels = c('A', 'B', 'C', 'D'))
-```
+ZoomPlot
 
-```{r Ferrozine and SFe comparison}
-
-metalsDateList <- date(Ferrozine$DateTime)
-  
-metals2 <- metals |> 
-  select(Reservoir, Site, DateTime, Depth_m, SFe_mgL, Flag_SFe_mgL) |> 
-  mutate(SFe_mM = SFe_mgL/55.845,
-         Date = date(DateTime)) |> 
-  select(-c(DateTime, SFe_mgL)) |> 
-  filter(Date %in% metalsDateList) |> 
-  mutate(Shape = 'Above Detection Limit',
-         Shape = if_else(Flag_SFe_mgL == 3, 'Below Detection Limit', Shape))
-
-  
-FerrozineCompare <- Ferrozine |> 
-  select(Reservoir, Site, DateTime, Depth_m, FE2_mmol_L) |> 
-  rename('Fe2_mM' = 'FE2_mmol_L') |> 
-  mutate(Date = date(DateTime)) |> 
-  select(-c(DateTime)) |> 
-  left_join(metals2) |> 
-  na.omit()
-
-lm(SFe_mM ~ Fe2_mM + 0, data = FerrozineCompare |> filter(Reservoir == 'BVR', Depth_m == 11))
-
-lm(SFe_mM ~ Fe2_mM + 0, data = FerrozineCompare |> filter(Reservoir == 'FCR', Depth_m == 9, Flag_SFe_mgL != 3))
-
-FerrozineComparePlot1 <- FerrozineCompare |>
-  filter(Reservoir == 'FCR', Depth_m == 9) |> 
-  ggplot() + theme_bw(base_size = 12) +
-  scale_x_continuous(limits = c(0, 0.02), name = 'Ferrozine Method') +
-  scale_y_continuous(limits = c(0, 0.02), name = 'ICP-OES Method (< 0.45μm)') +
-  geom_abline(slope = 1, intercept = 0) +
-  #geom_smooth(aes(Fe2_mM, SFe_mM), formula = y~x + 0, method = 'lm') +
-  geom_point(aes(Fe2_mM, SFe_mM, color = as.factor(Depth_m), shape = as.factor(Shape))) +
-  #geom_text(label = 'Slope = 1.396', x = 0.08, y = 0.45, size = 8) +
-  labs(color = 'Depth (m)', shape = '') +
-  ggtitle('FCR (9m), All Samples')
-FerrozineComparePlot1
-
-FerrozineComparePlot2 <- FerrozineCompare |>
-  filter(Reservoir == 'BVR', Depth_m == 11) |> 
-  ggplot() + theme_bw(base_size = 12) +
-  scale_x_continuous(limits = c(0, 0.5), name = 'Ferrozine Method (mM)') +
-  scale_y_continuous(limits = c(0, 0.5), name = 'ICP-OES Method (< 0.45μm, mM)') +
-  geom_abline(slope = 1, intercept = 0) +
-  geom_smooth(aes(Fe2_mM, SFe_mM), formula = y~x + 0, method = 'lm') +
-  geom_point(aes(Fe2_mM, SFe_mM)) +
-  geom_text(label = 'Slope = 1.403', x = 0.08, y = 0.45, size = 8) +
-  ggtitle('BVR (11m), All Samples')
-FerrozineComparePlot2
-
-FerrozineComparePlot3 <- FerrozineCompare |>
-  filter(Reservoir == 'FCR', Depth_m == 9, Flag_SFe_mgL != 3) |> 
-  ggplot() + theme_bw(base_size = 12) +
-  scale_x_continuous(limits = c(0, 0.02), name = 'Ferrozine Method (mM)') +
-  scale_y_continuous(limits = c(0, 0.02), name = 'ICP-OES Method (< 0.45μm, mM)') +
-  geom_abline(slope = 1, intercept = 0) +
-  geom_smooth(aes(Fe2_mM, SFe_mM), formula = y~x + 0, method = 'lm') +
-  geom_point(aes(Fe2_mM, SFe_mM)) +
-  geom_text(label = 'Slope = 0.419', x = 0.0035, y = 0.0175, size = 8) +
-  ggtitle('FCR (9m), Samples Above ICP-OES Detection Limit')
-FerrozineComparePlot3
-
-FerrozineComparePlot <- ggarrange(FerrozineComparePlot3, FerrozineComparePlot2, ncol = 2, labels = c('A', 'B'))
-
-ggsave(FerrozineComparePlot, file = 'FerrozineComparison.png', height = 7,
-       width = 14, units = 'in')
+ggsave(ZoomPlot, height = 8, width = 9, units = 'in',
+       filename = 'pXRD_FCR_BVR.png')
 
 ```
 
-```{r Lasso components}
+```{r Figure 5: Lasso components}
 # load functions
 source('run_Lasso.R')
+source('get_Lasso_coefs.R')
+source('get_Lasso_coef_CI.R')
+
+# load color palettes
+mycolors <- c("gray90", "gray70", "skyblue4", "#53B400", "goldenrod1", "#F8766D")
+mycolors2 <- c("skyblue4", "#53B400", "goldenrod1", "#F8766D")
+mycolors3 <- c("#53B400", "goldenrod1", "#F8766D")
+mycolors4 <- c( "goldenrod1","#53B400", 'gray30')
 
 # load component files
 Fh <- read_delim('./PDF Data/sample3_Fh_PDF.gr', skip = 25) %>% 
@@ -607,9 +492,11 @@ plot2 <- Components_scaled |>
   scale_x_continuous(limits = c(0,15), n.breaks = 15) +
   geom_line(aes(r, Gr, color = ID)) +
   scale_color_manual(values = mycolors)
+
+plot2
 ```
 
-```{r Lasso regression set up, include=FALSE}
+```{r Figure 5: Lasso regression set up, include=FALSE}
 
 data_dir <- './PDF Data/2024'
 
@@ -654,10 +541,12 @@ ts_10r_2 <- run_lasso(data_dir = data_dir, rLim1 = 0.75, rLim2 = 10,
 ts_10r_pred <- ts_10r_2$pred |> 
   group_by(Sample) |> 
   mutate(n = cur_group_id(),
-         observed = observed + n,
-         predicted = predicted + n) |> 
+         observed = observed + 2*n,
+         predicted = predicted + 2*n) |> 
   ungroup() |>
-  left_join(metadata)
+  left_join(metadata) |> 
+  mutate(Sample = gsub(Sample, pattern = '_redo', replacement = ''),
+         SiteDate = paste(Reservoir, Date, sep = " "))
   
 
 # join with metadata
@@ -666,12 +555,12 @@ ts_10r_metadata <- ts_10r %>%
   na.omit() %>% 
   arrange(Date) %>% 
   mutate(ID = factor(ID, levels = c('amSi', 'Kt', 'Br', 'Mt', 'Lp', 'Gt', 'Fh')),
-         r = 15) %>% 
+         r = 10) %>% 
   filter(Year == 2024) |>
   # fixing date error
   mutate(Date = if_else(Date == as.Date('2024-11-05'), as.Date('2024-11-04'), Date))
 
-
+write_csv(ts_10r_metadata, 'PDF_LCF_Coeffs.csv')
 # summarize the coefficients and RMSE
 ts_10_summary <- ts_10r_metadata |> 
   group_by(Reservoir, ID) |> 
@@ -683,47 +572,16 @@ FCR_RMSE <- ts_10r_metadata %>%
   group_by(Reservoir, Date) %>% 
   summarise(RMSE = unique(RMSE)) %>% 
   ungroup() %>% 
-  mutate(Date = as.character(Date),
-         RMSE = round(RMSE, digits = 2)) %>% 
-  pivot_wider(names_from = Date, values_from = RMSE) %>% 
-  mutate(ID = 'RMSE')
+  mutate(RMSE = round(RMSE, digits = 2))
 
 BVR_RMSE <- ts_10r_metadata %>% 
   filter(Reservoir == 'BVR') %>%
   group_by(Reservoir, Date) %>% 
   summarise(RMSE = unique(RMSE)) %>% 
   ungroup() %>% 
-  mutate(Date = as.character(Date),
-         RMSE = round(RMSE, digits = 3)) %>% 
-  pivot_wider(names_from = Date, values_from = RMSE) %>% 
-  mutate(ID = 'RMSE')
+  mutate(RMSE = round(RMSE, digits = 3))
 
-# put summaries into nice tables
-coeff_table_smol_FCR <- ts_10r_metadata %>% 
-  select(-c(Sample, r, Year)) %>%
-  filter(Reservoir == 'FCR') %>%
-  select(ID, mean, Reservoir, Date) %>%
-  mutate(Proportion = round(mean, digits = 2)) %>%
-  select(Reservoir, Date, ID, Proportion) %>% 
-  pivot_wider(names_from = Date, values_from = Proportion) %>%
-  arrange(desc(ID)) %>% 
-  rbind(FCR_RMSE) %>%
-  gt() %>% cols_align('center') %>%
-  gt_theme_nytimes() %>% tab_options(table_body.hlines.color = 'gray60',
-                                     table_body.vlines.color = 'gray60')
 
-coeff_table_smol_BVR <- ts_10r_metadata %>% 
-  select(-c(Sample, r, Year)) %>%
-  filter(Reservoir == 'BVR') %>%
-  select(ID, mean, Reservoir, Date) %>%
-  mutate(Proportion = round(mean, digits = 2)) %>%
-  select(Reservoir, Date, ID, Proportion) %>% 
-  pivot_wider(names_from = Date, values_from = Proportion) %>%
-  arrange(desc(ID)) %>% 
-  rbind(BVR_RMSE) %>%
-  gt() %>% cols_align('center') %>%
-  gt_theme_nytimes() %>% tab_options(table_body.hlines.color = 'gray60',
-                                     table_body.vlines.color = 'gray60')
 
 # summarize just the Fe phases
 ts_10_Fh <- ts_10r_metadata |> 
@@ -745,42 +603,58 @@ metals2 <- SedTraps %>%
   na.omit() |>
   mutate(TotalSed_g = (CombinedCollectionVol_L/CombinedFilterVol_L)*CombinedSedMass_g,
          TFe_gL = TFe_g/CombinedCollectionVol_L) |> 
-  group_by(Reservoir, Date, Depth_m, Duration_days) |> 
-  summarise(AvgTFe_gL = mean(TFe_gL, na.rm = TRUE),
-            AvgTotalSed_g = mean(TotalSed_g, na.rm = TRUE),
-            AvgTFe_g = mean(TFe_g, na.rm = TRUE)) |> 
-  ungroup() |> 
-  right_join(ts_15_Fh) |>
+  # group_by(Reservoir, Date, Depth_m, Duration_days) |> 
+  # summarise(AvgTFe_gL = mean(TFe_gL, na.rm = TRUE),
+  #           AvgTotalSed_g = mean(TotalSed_g, na.rm = TRUE),
+  #           AvgTFe_g = mean(TFe_g, na.rm = TRUE)) |> 
+  # ungroup() |> 
+  right_join(ts_10_Fh) |>
   mutate(Year = 2024,
-         AvgTFe_gL = AvgTFe_gL * FhFeRatio,
-         AvgFh_gL = (AvgTFe_gL * 1.809), # conversion from Hiemstra 2019, 101g of Fh per mol of Fe
-         AvgFeSedRatio = AvgTFe_g/AvgTotalSed_g) |>
+         AdjTFe_gL = TFe_gL * FhFeRatio,
+         Fh_gL = (AdjTFe_gL * 1.809), # conversion from Hiemstra 2019, 101g of Fh per mol of Fe
+         FeSedRatio = TFe_g/TotalSed_g) |>
   rename('SedDuration_days' = 'Duration_days') %>%
   left_join(Fe_conc) |> 
-  mutate(Fe2Fh_mMgL = round(SFe_mM/AvgFh_gL, digits = 3))
+  mutate(Fe2Fh_mMgL = round(SFe_mM/Fh_gL, digits = 3))
 
 Fe2FhRatio <- metals2 %>% 
   select(Date, Reservoir, Fe2Fh_mMgL) %>% 
-  mutate(Fe2Fh_mMgL = round(Fe2Fh_mMgL, digits = 3)) %>% 
-  pivot_wider(names_from = Reservoir, values_from = Fe2Fh_mMgL) %>% 
+  mutate(Fe2Fh_mMgL = round(Fe2Fh_mMgL, digits = 4)) %>% 
+  pivot_wider(names_from = Reservoir, values_from = Fe2Fh_mMgL,
+              values_fn = mean) %>% 
   arrange(Date) %>% 
   mutate(BVR_FCR = BVR/FCR)
 
+
 FCRFeFh <- metals2 %>% 
-  filter(Reservoir == 'FCR')
+  filter(Reservoir == 'FCR') |>
+  select(Reservoir, Date, Fe2Fh_mMgL) |> 
+  group_by(Date, Reservoir) |> 
+  summarise(LowFeFh = min(Fe2Fh_mMgL, na.rm = TRUE),
+            MeanFeFh = mean(Fe2Fh_mMgL, na.rm = TRUE),
+            HighFeFh = max(Fe2Fh_mMgL, na.rm = TRUE)) |> 
+  ungroup()
 
 BVRFeFh <- metals2 %>% 
-  filter(Reservoir == 'BVR')
+  filter(Reservoir == 'BVR') |> 
+  select(Reservoir, Date, Fe2Fh_mMgL) |> 
+  group_by(Date, Reservoir) |> 
+  summarise(LowFeFh = min(Fe2Fh_mMgL, na.rm = TRUE),
+            MeanFeFh = mean(Fe2Fh_mMgL, na.rm = TRUE),
+            HighFeFh = max(Fe2Fh_mMgL, na.rm = TRUE)) |> 
+  ungroup()
+
+FeSedRatioData <- metals2 |>
+  select(Date, Reservoir, FeSedRatio) |> 
+  group_by(Date, Reservoir) |> 
+  summarise(LowFeSedRatio = min(FeSedRatio, na.rm = TRUE),
+            MeanFeSedRatio = mean(FeSedRatio, na.rm = TRUE),
+            HighFeSedRatio = max(FeSedRatio, na.rm = TRUE)) |> 
+  ungroup()
 
 ```
 
-```{r Lasso regression plotting}
-
-mycolors <- c("gray90", "gray70", "skyblue4", "#53B400", "goldenrod1", "#F8766D")
-mycolors2 <- c("skyblue4", "#53B400", "goldenrod1", "#F8766D")
-mycolors3 <- c("#53B400", "goldenrod1", "#F8766D")
-mycolors4 <- c( "goldenrod1","#53B400", 'gray30')
-
+```{r Figure 5: Lasso regression plotting}
 Fh10Plot1 <- ts_10r_metadata %>%
   filter(Year == 2024 & Reservoir == 'FCR',
          ID != 'LpGtSum') %>% 
@@ -793,9 +667,9 @@ Fh10Plot1 <- ts_10r_metadata %>%
   geom_col(aes(x = Date, y = mean, fill = ID), color = 'gray30', just = 1) +
   scale_fill_manual(values = mycolors) +
   scale_y_continuous(sec.axis = sec_axis(name = 'SFe/Fh (mmol/g)', transform = ~.*30)) +
-  geom_line(aes(Date, Fe2Fh_mMgL/30), color = 'black', data = FCRFeFh,
+  geom_line(aes(Date, MeanFeFh/30), color = 'black', data = FCRFeFh,
             linewidth = 1.1) +
-  geom_point(aes(Date, Fe2Fh_mMgL/30), color = 'black', data = FCRFeFh) +
+  geom_point(aes(Date, MeanFeFh/30), color = 'black', data = FCRFeFh) +
   ylab('Relative Abundance') +
   labs(fill = '') + xlab('')
 
@@ -811,9 +685,9 @@ Fh10Plot2 <- ts_10r_metadata %>%
   scale_x_date(limits = c(as.Date('2024-04-01'), as.Date('2024-12-16')), 
                date_breaks = '2 months', date_labels = '%b') +
   geom_col(aes(x = Date, y = mean, fill = ID), color = 'gray30', just = 1) +
-  geom_line(aes(Date, Fe2Fh_mMgL/30), color = 'black', data = BVRFeFh,
+  geom_line(aes(Date, MeanFeFh/30), color = 'black', data = BVRFeFh,
             linewidth = 1.1) +
-  geom_point(aes(Date, Fe2Fh_mMgL/30), color = 'black', data = BVRFeFh) +
+  geom_point(aes(Date, MeanFeFh/30), color = 'black', data = BVRFeFh) +
   scale_fill_manual(values = mycolors) +
   ylab('Relative Abundance') +
   ggtitle('BVR 2024') + xlab('') +
@@ -829,7 +703,7 @@ LpGtSum10 <- ts_10r_metadata %>%
   ungroup() %>% 
   na.omit() |> 
   mutate(ID = 'Sum') |> 
-  full_join(ts_15r_metadata) |> 
+  full_join(ts_10r_metadata) |> 
   arrange(Reservoir, Date)
 
 SumAvgA <- LpGtSum10 %>% 
@@ -869,26 +743,34 @@ PropPlot10B <- LpGtSum10 %>%
   scale_y_continuous(limits = c(0, 0.5)) +
   theme(legend.position = 'right', legend.title = element_blank()) + xlab('')
 
-FeSedPlot1 <- metals2 %>% 
-  filter(Reservoir == 'FCR') %>% 
+FeSedPlot1 <- FeSedRatioData %>% 
+  filter(Reservoir == 'FCR') %>%
   ggplot() +
-  scale_y_continuous(limits = c(0,50)) + scale_x_date(limits = c(as.Date('2024-04-01'), as.Date('2024-12-16')), 
+  scale_y_continuous(limits = c(0,60)) + scale_x_date(limits = c(as.Date('2024-04-01'), as.Date('2024-12-16')), 
                date_breaks = '2 months', date_labels = '%b') +
   theme_bw(base_size = 12) + theme(legend.position = 'none') +
-  geom_hline(aes(yintercept = mean(AvgFeSedRatio*100)), color = 'gray60', linetype = 2) +
-  geom_point(aes(x = Date, y = AvgFeSedRatio*100)) +
-  geom_line(aes(x = Date, y = AvgFeSedRatio*100)) +
+  geom_hline(aes(yintercept = mean(MeanFeSedRatio*100)), color = 'gray60', linetype = 2) +
+  # geom_pointrange(aes(x = Date, y = MeanFeSedRatio*100, ymin = LowFeSedRatio*100,
+  #                     ymax = HighFeSedRatio*100), pch = 1, size = 1.01) +
+  geom_point(aes(x = Date, y = MeanFeSedRatio*100), alpha = 0.4, size = 3) +
+  geom_linerange(aes(x = Date, ymin = LowFeSedRatio*100,
+                     ymax = HighFeSedRatio*100)) +
+  geom_line(aes(x = Date, y = MeanFeSedRatio*100)) +
   ylab('Weight % Fe') + xlab('')
 
-FeSedPlot2 <- metals2 %>% 
-  filter(Reservoir == 'BVR') %>% 
-  ggplot() + theme_bw(base_size = 12) +
-  scale_y_continuous(limits = c(0,50))+
-  scale_x_date(limits = c(as.Date('2024-04-01'), as.Date('2024-12-16')), 
+FeSedPlot2 <- FeSedRatioData %>%
+  filter(Reservoir == 'BVR') |> 
+  ggplot() +
+  scale_y_continuous(limits = c(0,60)) + scale_x_date(limits = c(as.Date('2024-04-01'), as.Date('2024-12-16')), 
                date_breaks = '2 months', date_labels = '%b') +
-  geom_hline(aes(yintercept = mean(AvgFeSedRatio*100)), color = 'gray60', linetype = 2) +
-  geom_point(aes(x = Date, y = AvgFeSedRatio*100)) +
-  geom_line(aes(x = Date, y = AvgFeSedRatio*100)) +
+  theme_bw(base_size = 12) + theme(legend.position = 'none') +
+  geom_hline(aes(yintercept = mean(MeanFeSedRatio*100)), color = 'gray60', linetype = 2) +
+  # geom_pointrange(aes(x = Date, y = MeanFeSedRatio*100, ymin = LowFeSedRatio*100,
+  #                     ymax = HighFeSedRatio*100), pch = 1, size = 1.01) +
+  geom_point(aes(x = Date, y = MeanFeSedRatio*100), alpha = 0.4, size = 3) +
+  geom_linerange(aes(x = Date, ymin = LowFeSedRatio*100,
+                     ymax = HighFeSedRatio*100)) +
+  geom_line(aes(x = Date, y = MeanFeSedRatio*100)) +
   ylab('Weight % Fe') + xlab('')
 
 ComboPlotA <- ggarrange(Fh10Plot1, PropPlot10A, FeSedPlot1,
@@ -901,165 +783,188 @@ ComboPlotB <- ggarrange(Fh10Plot2, PropPlot10B, FeSedPlot2,
 
 ComboPlotC <- ggarrange(ComboPlotA, ComboPlotB, ncol = 2, widths = c(1,1.25))
 
+ComboPlotC
+
 ggsave(ComboPlotC, height = 10, width = 10, units = 'in',
        filename = 'PDF_Combo_Fe_10r.png')
 ```
 
-```{r ICP and PDF comparison}
-ts_15_Fe <- ts_15r_metadata |> 
-  select(ID, mean, Reservoir, Date, Year) |> 
-  filter(ID == 'Fh' | ID == 'Gt'| ID == 'Lp') |> 
-  group_by(Reservoir, Date) |> 
-  mutate(FeSum = sum(mean, na.rm = TRUE),
-         Year = as.numeric(Year)) |> 
-  distinct(Reservoir, Date, .keep_all = TRUE)
-
-metals3 <- metals2 |> 
-  full_join(ts_15_Fe) |> 
-  na.omit() |>
-  group_by(Reservoir) |> 
-  mutate(FeSedRel = AvgFeSedRatio/max(AvgFeSedRatio),
-         FeSumRel = FeSum/max(FeSum)) |> 
-  ungroup() |> 
-  select(Reservoir, Date, FeSumRel, FeSedRel) |> 
-  pivot_longer(cols = c(FeSumRel, FeSedRel), names_to = 'DataSource',
-               values_to = 'RelValue') |> 
-  mutate(DataSource = factor(DataSource, levels = c('FeSedRel', 'FeSumRel'), 
-                             labels = c('Weight % Fe (ICPMS)', 'Sum of Fe-Bearing Phases (PDF-LCF)')))
-
-
-ICP_PDF <- metals3 |> 
-  ggplot() + theme_bw(base_size = 12) +
-  facet_wrap(vars(Reservoir)) + ylab('Relative Value') +
-  geom_point(aes(Date, RelValue, color = DataSource, shape = DataSource)) +
-  geom_line(aes(Date, RelValue, color = DataSource, linetype = DataSource)) +
-  theme(legend.position = 'bottom') +
-  guides(color = guide_legend(title = 'Method'), 
-         shape = guide_legend(title = 'Method'),
-         linetype = guide_legend(title = 'Method'))
+```{r Figure 6: EDS summary}
+EDS_summary <- EDS %>%
+  select(-c(Counts)) %>% 
+  mutate(Element = gsub(Element, pattern = '  K', replacement = ''),
+         Element = gsub(Element, pattern = ' K', replacement = ''),
+         Element = gsub(Element, pattern = ' L', replacement = ''),
+         Element = gsub(Element, pattern = ' M', replacement = '')) %>%
+  pivot_wider(values_from = AtomPct, names_from = Element) %>%
+  mutate(across(!Reservoir & !PointID & !Fe, ~ .x/Fe, .names = "{.col}_FeRatio")) %>%
+  select(Reservoir, PointID, ends_with('FeRatio')) %>%
+  pivot_longer(cols = ends_with('FeRatio'), names_to = 'Element', values_to = 'AtomPct') %>% 
+  na.omit() %>% 
+  group_by(Reservoir, Element) %>%
+  summarise(AvgAtomPct = round(mean(AtomPct, na.rm = TRUE), digits = 3),
+            StdDevAtomPct = round(sd(AtomPct, na.rm = TRUE), digits = 3)) %>% 
+  na.omit() %>% 
+  ungroup() %>% 
+  mutate(Element = gsub(Element, pattern = '_FeRatio', replacement = '/Fe'),
+         Mol_pct = paste(AvgAtomPct, ' ± ', StdDevAtomPct)) %>% 
+  select(Reservoir, Element, Mol_pct) %>% 
+  pivot_wider(names_from = Element, values_from = Mol_pct)
 
 
-ICP_PDF2 <- metals3 |> 
-  ggplot() + theme_bw(base_size = 12) +
-  scale_x_continuous(limits = c(0,1), name = 'Weight % Fe, scaled') +
-  scale_y_continuous(limits = c(0,1), name = 'Sum of Fe-Bearing Relative Abundances, scaled') +
-  geom_point(aes(FeSedRel, FeSumRel)) +
-  geom_abline(aes(intercept = 0, slope = 1), linetype = 2, color = 'gray30') +
-  geom_abline(aes(intercept = 0, slope = 1.52), color = 'red')
-
-
-  geom_smooth(aes(x = FeSedRel, y = FeSumRel), formula = y ~ x + 0, se = FALSE, method = 'lm')
-  
-  
-  
-  
-  
 ```
 
-```{r Supplemental Figures}
-FeFluxPlot <- FeMnFluxes %>%
-  mutate(Reservoir = factor(Reservoir, levels = c('BVR', 'FCR'), 
-                            labels = c('BVR (Control)', 'FCR (HOx)'))) %>%
-  PlotTemplate(vline1 = as.Date('2024-04-15'),
-               vline2 = as.Date('2024-12-16')) +
-  ylab('Total Fe Flux (g/m2d)') +
-  scale_y_continuous(limits = c(0,1.6)) +
-  geom_line(aes(Date, AvgTFeFlux_gm2d, color = Reservoir),
-            linewidth = 1.8) +
-  geom_point(aes(Date, AvgTFeFlux_gm2d, color = Reservoir, shape = Reservoir), size = 4)
+```{r, Figure 6: TEM figure spot data}
+
+SpotBarData <- read_csv('TEMFigure_SpotData.csv') |> 
+  mutate(Point = factor(Point),
+         Reservoir = factor(Reservoir)) |> 
+  select(Reservoir, Point, Al_Fe, Si_Fe, O_Fe, Mn_Fe) |> 
+  pivot_longer(cols = c(Al_Fe:Mn_Fe), values_to = 'Values',
+               names_to = 'Element') |> 
+  mutate(Element = factor(Element, levels = c('Al_Fe', 'Mn_Fe', 'O_Fe', 'Si_Fe'),
+                          labels = c('Al/Fe', 'Mn/Fe', 'O/Fe', 'Si/Fe')))
+
+SpotBarFCR <- SpotBarData |> 
+  filter(Reservoir == 'FCR',
+         Element == 'Al/Fe' |  Element == 'Si/Fe') |> 
+  ggplot() + theme_bw(base_size = 24) + scale_y_continuous(limits = c(0, 0.5)) +
+  geom_col(aes(x = Point, y = Values, fill = Element), position = 'dodge',
+           orientation = 'x') + scale_fill_manual(values = c('#98C8F4', '#D477DE')) +
+    geom_hline(yintercept = 0.408, color = '#B264BC', linetype = 5, linewidth = 1.01) +
+  geom_hline(yintercept = 0.015, color = '#70A5F1', linetype = 'dashed',
+             linewidth = 1.01) + ylab('Atom Ratio') + 
+  theme(legend.position = 'bottom', legend.title = element_blank())
+ggsave('SpotBarFCR.png', SpotBarFCR)
 
 
+SpotBarBVR <- SpotBarData |> 
+  filter(Reservoir == 'BVR',
+         Element == 'Al/Fe' |  Element == 'Si/Fe') |> 
+  ggplot() + theme_bw(base_size = 24) + scale_y_continuous(limits = c(0, 0.8)) +
+  geom_col(aes(x = Point, y = Values, fill = Element), position = 'dodge',
+           orientation = 'x') + scale_fill_manual(values = c('#98C8F4', '#D477DE')) +
+    geom_hline(yintercept = 0.401, color = '#B264BC', linetype = 5, linewidth = 1.01) +
+  geom_hline(yintercept = 0.013, color = '#70A5F1', linetype = 'dashed',
+             linewidth = 1.01) + ylab('Atom Ratio') +
+  theme(legend.position = 'bottom', legend.title = element_blank())
+ggsave('SpotBarBVR.png', SpotBarBVR)
 
-MnFluxPlot <- FeMnFluxes %>%
-  mutate(Reservoir = factor(Reservoir, levels = c('BVR', 'FCR'), 
-                            labels = c('BVR (Reference)', 'FCR (HOx)'))) %>%
-  PlotTemplate(vline1 = as.Date('2024-04-15'),
-               vline2 = as.Date('2024-12-16')) +
-  ylab('Total Mn Flux (g/m2d)') +
-  scale_y_continuous(limits = c(0,0.15), breaks = c(0, 0.05, 0.1, 0.15)) +
-  geom_line(aes(Date, AvgTMnFlux_gm2d, color = Reservoir), linewidth = 1.8) +
-  geom_point(aes(Date, AvgTMnFlux_gm2d, color = Reservoir, shape = Reservoir), size = 4)
 
-MnPlot <- ICP_Mn %>%
-  mutate(Reservoir = factor(Reservoir, levels = c('BVR', 'FCR'), 
-                            labels = c('BVR (Reference)', 'FCR (HOx)'))) %>%
-  PlotTemplate(vline1 = as.Date('2024-04-15'),
-               vline2 = as.Date('2024-12-16')) +
-  ylab('Mn (mg/L)') +
-  geom_line(aes(Date, Concentration_mgL, color = Reservoir, linetype = Filter),
-            linewidth = 1.8) +
-  geom_point(aes(Date, Concentration_mgL, color = Reservoir,
-                 shape = Reservoir), size = 4) +
-  scale_shape_manual(values = c(16,17)) +
-  guides(shape = 'none')
 ```
 
-```{r Stratification figure}
-FCR_catwalk_2024 <- FCR_catwalk |> 
-  filter(year(DateTime) == 2024) |> 
-  mutate(Date = date(DateTime)) |> 
-  filter(Flag_ThermistorTemp_C_surface == 0,
-         Flag_ThermistorTemp_C_1 == 0,
-         Flag_ThermistorTemp_C_2 == 0,
-         Flag_ThermistorTemp_C_3 == 0,
-         Flag_ThermistorTemp_C_4 == 0,
-         Flag_ThermistorTemp_C_5 == 0,
-         Flag_ThermistorTemp_C_6 == 0,
-         Flag_ThermistorTemp_C_7 == 0,
-         Flag_ThermistorTemp_C_8 == 0,
-         Flag_ThermistorTemp_C_9 == 0) |> 
-  group_by(Reservoir, Date) |> 
-  summarise(across(starts_with('Thermistor'), ~ mean(.x, na.rm = TRUE))) |> 
-  ungroup() |> 
-  pivot_longer(cols = ThermistorTemp_C_surface:ThermistorTemp_C_9, names_to = 'Depth_m', values_to = 'Temperature_C') |> 
-  mutate(Depth_m = gsub('ThermistorTemp_C_', '', Depth_m),
-         Depth_m = gsub('surface', '0.1', Depth_m))
+```{r Figure S1: example of LCF fit}
+FCRApr15 <- ts_10r_metadata |> 
+  slice_min(order_by = RMSE, n = 6) |> 
+  ungroup()
 
-BVR_catwalk_2024 <- BVR_catwalk |> 
-  filter(year(DateTime) == 2024) |> 
-  mutate(Date = date(DateTime)) |> 
-  filter(Flag_ThermistorTemp_C_1 == 0 |
-         Flag_ThermistorTemp_C_2 == 0 |
-         Flag_ThermistorTemp_C_3 == 0 |
-         Flag_ThermistorTemp_C_4 == 0 |
-         Flag_ThermistorTemp_C_5 == 0 |
-         Flag_ThermistorTemp_C_6 == 0 |
-         Flag_ThermistorTemp_C_7 == 0 |
-         Flag_ThermistorTemp_C_8 == 0 |
-         Flag_ThermistorTemp_C_9 == 0 |
-         Flag_ThermistorTemp_C_10 == 0 |
-         Flag_ThermistorTemp_C_11 == 0 |
-         Flag_ThermistorTemp_C_12 == 0 |
-         Flag_ThermistorTemp_C_13 == 0) |> 
-  group_by(Reservoir, Date) |> 
-  summarise(across(starts_with('Thermistor'), ~ mean(.x, na.rm = TRUE))) |> 
-  ungroup() |> 
-  pivot_longer(cols = ThermistorTemp_C_1:ThermistorTemp_C_13, names_to = 'Depth_m', values_to = 'Temperature_C') |> 
-  mutate(Depth_m = gsub('ThermistorTemp_C_', '', Depth_m),
-         Depth_m = as.numeric(Depth_m) - 4) |> 
-  filter(Depth_m >= 0) |> 
-  mutate(Depth_m = factor(Depth_m, levels = c(0,1,2,3,4,5,6,7,8,9),
-                          labels = c(0.1,1,2,3,4,5,6,7,8,9)),
-         Temperature_C = na_if(Temperature_C, NaN))
 
-StratPlot1 <- FCR_catwalk_2024 |> 
+mycolors6 <- c('black','#F8766D','goldenrod1',"#53B400","skyblue4",'#619CFF','#F564E3', 'darkorchid4')
+LCFLabel <- paste('LCF Fit ','(', 'RMSE = ', round(unique(FCRApr15$RMSE), digits = 4),')', sep = '')
+FhLabel <- paste('Ferrihydrite ', '(', round(FCRApr15$mean[4], digits = 2)*100, '%)', sep = '')
+GtLabel <- paste('Goethite ', '(', round(FCRApr15$mean[3], digits = 2)*100, '%)', sep = '')
+LpLabel <- paste('Lepidocrocite ', '(', round(FCRApr15$mean[1], digits = 2)*100, '%)', sep = '')
+amSiLabel <- paste('Amorphous Silica ', '(', round(FCRApr15$mean[6], digits = 2)*100, '%)', sep = '')
+KtLabel <- paste('Kaolinite ', '(', round(FCRApr15$mean[5], digits = 2)*100, '%)', sep = '')
+BrLabel <- paste('Birnessite ', '(', round(FCRApr15$mean[2], digits = 2)*100, '%)', sep = '')
+
+Components2 <- Components1 |> 
+  filter(r <= 10,
+         r >= 0.75)
+
+ShowFit <- ts_10r_pred |> 
+  filter(Reservoir == 'FCR',
+         Date == as.Date('2024-04-15')) |> 
   ggplot() + theme_bw(base_size = 12) +
-  geom_line(aes(Date, Temperature_C, color = Depth_m)) +
-  ggtitle('FCR (HOx)')
+  scale_x_continuous(n.breaks = 10) +
+  geom_line(aes(r, observed - 34)) +
+  geom_line(aes(r, predicted - 34), linetype = 2, color = 'red') +
+  geom_line(aes(r, residual - 2), color = 'gray50') +
+  geom_line(aes(r, (Fh*FCRApr15$mean[4]*2) - 4), color = mycolors6[2], data = Components2) +
+  geom_line(aes(r, (Gt*FCRApr15$mean[3]*2) - 6), color = mycolors6[3], data = Components2) +
+  geom_line(aes(r, (Lp*FCRApr15$mean[1]*2) - 8), color = mycolors6[4], data = Components2) +
+  geom_line(aes(r, (Br*FCRApr15$mean[2]*2) - 10), color = mycolors6[5], data = Components2) +
+  geom_line(aes(r, (Kt*FCRApr15$mean[5]*2) - 12), color = mycolors6[6], data = Components2) +
+  geom_line(aes(r, (amSi*FCRApr15$mean[6]*2) - 14), color = mycolors6[7], data = Components2) +
+  xlab('Distance r (Angstroms)') + ylab('G(r) (scale arb.)') +
+  annotate('text', x = Inf, y = 2.1, label = 'FCR 15Apr24', color = 'black', hjust = 1.3) +
+  annotate('text', x = Inf, y = 1.1, label = LCFLabel, color = 'red', hjust = 1.15) +
+  annotate('text', x = Inf, y = -3.5, label = FhLabel, color = mycolors6[2], hjust = 1.25) +
+  annotate('text', x = Inf, y = -5.5, label = GtLabel,color = mycolors6[3], hjust = 1.30) +
+  annotate('text', x = Inf, y = -7.5, label = LpLabel, color = mycolors6[4], hjust = 1.23) +
+  annotate('text', x = Inf, y = -13.5, label = amSiLabel, color = mycolors6[7], hjust = 1.17) +
+  annotate('text', x = Inf, y = -11.5, label = KtLabel, color = mycolors6[6], hjust = 1.28) +
+    annotate('text', x = Inf, y = -9.5, label = BrLabel, color = mycolors6[5], hjust = 1.28) +
+  annotate('text', x = Inf, y = -1.5, label = 'Difference', color = 'gray50', hjust = 1.4)
 
-StratPlot2 <- BVR_catwalk_2024 |> 
-  ggplot() + theme_bw(base_size = 12) +
-  geom_line(aes(Date, Temperature_C, color = Depth_m)) +
-  ggtitle('BVR (Reference)')
+ShowFit
 
-StratCombo <- ggarrange(StratPlot1, StratPlot2, ncol = 2, common.legend = TRUE,
-                        legend = 'right')
-
-ggsave(StratCombo, file = 'Stratification_FCR_BVR_2024.png', height = 6,
-       width = 12, units = 'in')
+ggsave(ShowFit, filename = 'DetailedLCFFit_FCR15Apr24.png')
 ```
 
-```{r SI - 2023 and 2024 Comparison}
+```{r Figure S2: LCF validation}
+data_dir2 <- './PDF Data/MechMixes'
+
+Components1 <- full_join(Fh, amSi, by = 'r') %>%
+  full_join(Gt, by = 'r') %>% 
+  full_join(Lp, by = 'r') %>% 
+  full_join(Kt, by = 'r') %>%
+  full_join(Br, by = 'r') %>% 
+  # multiply by relative mass attenuation coefficient
+  mutate(Fh = Fh * 1,
+         amSi = amSi * 0.301,
+         Gt = Gt * 1,
+         Lp = Lp * 1,
+         Kt = Kt * 0.287,
+         Br = Br * 0.893)
+
+MechMixes <- run_lasso(data_dir = data_dir2, rLim1 = 0.75, rLim2 = 10, 
+                    components = Components1, block_size = 100, predict = TRUE)
+
+MechMixCoefs <- MechMixes$coefs
+MechMixPred <- MechMixes$pred
+
+Components_test <- Components1 |>
+  filter(r <= 10) |> 
+  mutate(Fh = Fh*0.407,
+         Gt = Gt*0.148,
+         Lp = Lp*0.240,
+         amSi = amSi*0.205,
+         TestSum = Fh + Gt + Lp +amSi)
+
+# add in the actual proportions from lab notebook
+ActualCoefs <- tibble(ID = c('Br', 'Kt', 'Gt', 'amSi', 'Fh', 'Lp',
+                             'Br', 'Kt', 'Gt', 'amSi', 'Fh', 'Lp'),
+                      Sample = c('Mechanical Mixture 1', 'Mechanical Mixture 1',
+                                 'Mechanical Mixture 1', 'Mechanical Mixture 1',
+                                 'Mechanical Mixture 1', 'Mechanical Mixture 1',
+                                 'Mechanical Mixture 2', 'Mechanical Mixture 2',
+                                 'Mechanical Mixture 2', 'Mechanical Mixture 2',
+                                 'Mechanical Mixture 2', 'Mechanical Mixture 2'),
+                      Actual = c(0, 0, 0.148, 0.205, 0.407, 0.240,
+             0, 0, 0.108, 0.106, 0.586, 0.200))
+
+MechMixCoefs <- MechMixCoefs |>
+  mutate(Sample = if_else(Sample == 'sample13_MM1_PDF', 'Mechanical Mixture 1', Sample),
+         Sample = if_else(Sample == 'sample14_MM2_PDF', 'Mechanical Mixture 2', Sample)) |> 
+  left_join(ActualCoefs)
+
+
+mycolors5 <- c("gray60", "gray40", "blue4", "green4", "goldenrod4", "tomato4")
+
+PredvActual <- MechMixCoefs |>
+  mutate(ID = factor(ID, levels = c('amSi', 'Kt', 'Br', 'Mt', 'Lp', 'Gt', 'Fh'))) |> 
+  ggplot() + theme_bw() + ylab('Relative Abundance (%)') +
+  geom_bar(aes(x = Sample, y = mean*100, fill = ID), position = 'dodge', stat = 'identity') +
+  geom_errorbar(aes(x = Sample, ymin = lower*100, ymax = upper*100, color = ID), position = 'dodge') +
+  geom_point(aes(x = Sample, y = Actual*100, color = ID), position = position_dodge(width = 0.9)) +
+  scale_color_manual(values = mycolors5) +
+  scale_fill_manual(values = mycolors)
+
+ggsave(PredvActual, filename = 'PDFLCFValidationPlot.png')
+```
+
+```{r Figure S3: 2023 vs 2024 water chemistry comparison}
 
 FCR_2023_2024 <- FCR_catwalk |>
   filter(between(DateTime, ymd_hms('2023-01-01 00:00:00'), ymd_hms('2024-12-31 23:50:00')),
@@ -1276,231 +1181,387 @@ ggsave(Compare2023, file = 'Comparison_FCR_BVR_2023_2024.png', height = 6,
        width = 14, units = 'in')
 ```
 
-```{r Lasso regression of mechanical mixtures}
-data_dir2 <- './PDF Data/MechMixes'
+```{r Figure S4: 2023 vs 2024 mineralogical comparison}
 
-Components1 <- full_join(Fh, amSi, by = 'r') %>%
-  full_join(Gt, by = 'r') %>% 
-  full_join(Lp, by = 'r') %>% 
-  full_join(Kt, by = 'r') %>%
-  full_join(Br, by = 'r') %>% 
-  # multiply by relative mass attenuation coefficient
-  mutate(Fh = Fh * 1,
-         amSi = amSi * 0.301,
-         Gt = Gt * 1,
-         Lp = Lp * 1,
-         Kt = Kt * 0.287,
-         Br = Br * 0.893)
+FCR_2023_pXRD <- read_delim('./pXRD/2023/sample19_3F_sub_blank2.chi', skip = 1,
+                            delim = '   ') |> 
+  mutate(twoTheta = as.numeric(twoTheta)) |> 
+  filter(twoTheta >= 0.95) |> 
+  mutate(Year = 2023,
+         ID = 'FCR 2023-07-31',
+         Reservoir = 'FCR',
+         MaxIntensity = max(Intensity, na.rm = TRUE),
+         RelIntensity = Intensity/MaxIntensity + 0.75)
 
-MechMixes <- run_lasso(data_dir = data_dir2, rLim1 = 0.75, rLim2 = 10, 
-                    components = Components1, block_size = 100, predict = TRUE)
+BVR_2023_pXRD <- read_delim('./pXRD/2023/sample17_3B_sub_blank2.chi', skip = 1,
+                            delim = '   ') |> 
+  mutate(twoTheta = as.numeric(twoTheta)) |>
+  filter(twoTheta >= 0.95) |>
+  mutate(Year = 2023,
+         ID = 'BVR 2023-07-31',
+         Reservoir = 'BVR',
+         MaxIntensity = max(Intensity),
+         RelIntensity = Intensity/MaxIntensity + 2.25)
 
-MechMixCoefs <- MechMixes$coefs
-MechMixPred <- MechMixes$pred
+FCR_2024_pXRD <- read_delim('./pXRD/Pixel Mask/FCR/24F_08_sub_blank1_mask.chi', skip = 1,
+                            delim = '   ') |>
+  mutate(twoTheta = as.numeric(twoTheta)) |> 
+  filter(twoTheta >= 0.95) |> 
+  mutate(Year = 2024,
+         ID = 'FCR 2024-07-22',
+         Reservoir = 'FCR',
+         MaxIntensity = max(Intensity),
+         RelIntensity = Intensity/MaxIntensity)
 
-Components_test <- Components1 |>
-  filter(r <= 15) |> 
-  mutate(Fh = Fh*0.407,
-         Gt = Gt*0.148,
-         Lp = Lp*0.240,
-         amSi = amSi*0.205,
-         TestSum = Fh + Gt + Lp +amSi)
+BVR_2024_pXRD <- read_delim('./pXRD/Pixel Mask/BVR/24B_08_sub_blank1_mask.chi', skip = 1,
+                            delim = '   ') |> 
+  mutate(twoTheta = as.numeric(twoTheta)) |> 
+  filter(twoTheta >= 0.95) |>
+  mutate(Year = 2024,
+         ID = 'BVR 2024-07-22',
+         Reservoir = 'BVR',
+         MaxIntensity = max(Intensity),
+         RelIntensity = Intensity/MaxIntensity + 1.4)
 
-# add in the actual proportions from lab notebook
-ActualCoefs <- tibble(ID = c('Br', 'Kt', 'Gt', 'amSi', 'Fh', 'Lp',
-                             'Br', 'Kt', 'Gt', 'amSi', 'Fh', 'Lp'),
-                      Sample = c('sample13_MM1_PDF', 'sample13_MM1_PDF', 'sample13_MM1_PDF',
-                                 'sample13_MM1_PDF', 'sample13_MM1_PDF', 'sample13_MM1_PDF',
-                                 'sample14_MM2_PDF', 'sample14_MM2_PDF', 'sample14_MM2_PDF',
-                                 'sample14_MM2_PDF', 'sample14_MM2_PDF', 'sample14_MM2_PDF'),
-                      Actual = c(0, 0, 0.148, 0.205, 0.407, 0.240,
-             0, 0, 0.108, 0.106, 0.586, 0.200))
 
-MechMixCoefs <- MechMixCoefs |> 
-  left_join(ActualCoefs)
+pXRD_Comparison <- FCR_2023_pXRD |> 
+  rbind(BVR_2023_pXRD, FCR_2024_pXRD, BVR_2024_pXRD) |> 
+  mutate(Q = tth_to_Q(twoTheta),
+         d = 2*pi/Q)
 
-# MechMixCoefs$actual <- c(0, 0, 0.205, 0.148, 0.240, 0.407,
-#              0, 0, 0.106, 0.108, 0.200, 0.586)
 
-mycolors5 <- c("gray60", "gray40", "blue4", "green4", "goldenrod4", "tomato4")
+ComparisonPlot_2023 <- pXRD_Comparison |> 
+  ggplot() + theme_bw(base_size = 12) + ylab('Intensity (arb.)') +
+  theme(legend.title = element_blank()) +
+  scale_x_continuous(limits = c(0.5,6.5), n.breaks = 14, name = 'Q (1/\u00c5)',
+                     sec.axis = sec_axis(~ (2*pi)/., 
+                                         breaks = c(12.6, 6.28, 4.18, 3.14, 2.51, 2.09, 1.79, 1.57, 1.39, 1.25, 1.14, 1.05, 0.96, 0.90),
+                                         name = 'd (\u00c5)')) +
+  geom_line(aes(x = Q, y = RelIntensity, color = ID))
 
-PredvActual <- MechMixCoefs |>
-  mutate(ID = factor(ID, levels = c('amSi', 'Kt', 'Br', 'Mt', 'Lp', 'Gt', 'Fh'))) |> 
-  ggplot() + theme_bw() +
-  geom_bar(aes(x = Sample, y = mean, fill = ID), position = 'dodge', stat = 'identity') +
-  geom_errorbar(aes(x = Sample, ymin = lower, ymax = upper, color = ID), position = 'dodge') +
-  geom_point(aes(x = Sample, y = Actual, color = ID), position = position_dodge(width = 0.9)) +
-  scale_color_manual(values = mycolors5) +
+ComparisonPlot_2023
+
+data_dir_2023 <- './PDF Data/2023'
+
+ts_10r_2023 <- run_lasso(data_dir = data_dir_2023, rLim1 = 0.75, rLim2 = 10, 
+                    components = Components1, block_size = 100, predict = FALSE)
+
+PDF_compare <- ts_10r |> 
+  filter(Sample == '24F_08_PDF' | Sample == '24B_08_PDF') |> 
+  rbind(ts_10r_2023) |> 
+  mutate(Sample = gsub(x = Sample, '24F_08_PDF', 'FCR 2024-07-22'),
+         Sample = gsub(x = Sample, '24B_08_PDF', 'BVR 2024-07-22'),
+         Sample = gsub(x = Sample, 'sample19_3F_PDF', 'FCR 2023-07-31'),
+         Sample = gsub(x = Sample, 'sample17_3B_PDF', 'BVR 2023-07-31'))
+
+
+PDF_compare_plot1 <- PDF_compare |> 
+  mutate(Reservoir = if_else(grepl('BVR', Sample), 'BVR', 'FCR'),
+         ID = factor(ID, levels = c('amSi', 'Kt', 'Br', 'Mt', 'Lp', 'Gt', 'Fh'))) |> 
+  filter(Reservoir == 'BVR') |> 
+  ggplot() + theme_bw(base_size = 12) + ylab('Relative Abundance') +
+  theme(legend.title = element_blank()) +
+  geom_col(aes(x = Sample, y = mean, fill = ID)) +
   scale_fill_manual(values = mycolors)
 
 
-
-mycolors6 <- c('black','#F8766D','#B79F00','#00BA38','#00BFC4','#619CFF','#F564E3', 'darkorchid4')
-LCFLabel <- paste('LCF Fit ','(', 'MSE = ', CVM,')', sep = '')
-FhLabel <- paste('Ferrihydrite ', '(', round(save3[1,1], digits = 3)*100, '%)', sep = '')
-GtLabel <- paste('Goethite ', '(', round(save3[3,1], digits = 3)*100, '%)', sep = '')
-LpLabel <- paste('Lepidocrocite ', '(', round(save3[4,1], digits = 3)*100, '%)', sep = '')
-amSiLabel <- paste('Amorphous Silica ', '(', round(save3[2,1], digits = 3)*100, '%)', sep = '')
-KtLabel <- paste('Kaolinite ', '(', round(save3[5,1], digits = 3)*100, '%)', sep = '')
-
-
-plot1 <- ggplot() +
-  theme_bw() + scale_x_continuous(n.breaks = 30) +
-  geom_line(aes(r, observed), color = mycolors5[1], data = MechMixPred |> filter(Sample == 'sample13_MM1_PDF')) +
-  geom_line(aes(r, predicted + 3
-              ), color = mycolors5[2], linetype = 2, data = MechMixPred |> filter(Sample == 'sample13_MM1_PDF')) +
-  geom_line(aes(r, TestSum + 3), color = 'black', data = Components_test)
-
-
-plot3 <- ts_10r_pred |>
+PDF_compare_plot2 <- PDF_compare |> 
+  mutate(Reservoir = if_else(grepl('BVR', Sample), 'BVR', 'FCR'),
+         ID = factor(ID, levels = c('amSi', 'Kt', 'Br', 'Mt', 'Lp', 'Gt', 'Fh'))) |> 
   filter(Reservoir == 'FCR') |> 
-  ggplot() + theme_bw() +
-  scale_x_continuous(n.breaks = 10) +
-  geom_line(aes(r, observed, color = Sample)) +
-  geom_line(aes(r, predicted, color = Sample), linetype = 2)
-  
-plot4 <- ts_10r_pred |>
-  filter(Reservoir == 'BVR') |> 
-  ggplot() + theme_bw() +
-  scale_x_continuous(n.breaks = 10) +
-  geom_line(aes(r, observed, color = Sample)) +
-  geom_line(aes(r, predicted, color = Sample), linetype = 2)
+  ggplot() + theme_bw(base_size = 12) + ylab('Relative Abundance') +
+  theme(legend.title = element_blank()) +
+  geom_col(aes(x = Sample, y = mean, fill = ID)) +
+  scale_fill_manual(values = mycolors)
+
+PDF_compare_plot <- ggarrange(PDF_compare_plot1, PDF_compare_plot2, common.legend = TRUE,
+                              nrow = 1, labels = c('B', 'C'), legend = 'right', spacing = 0.5)
+
+Comparison_pXRD_PDF <- ggarrange(ComparisonPlot_2023, PDF_compare_plot,
+                                 ncol = 1, labels = c('A', ''), spacing = 0.5)
+
+ggsave('ComparisonPlot_23_24_pXRD_PDF.png', Comparison_pXRD_PDF)
 
 ```
 
-```{r pXRD plotting}
+```{r Figure S5: Temperature in FCR and BVR 2024}
+FCR_catwalk_2024 <- FCR_catwalk |> 
+  filter(year(DateTime) == 2024) |> 
+  mutate(Date = date(DateTime)) |> 
+  filter(Flag_ThermistorTemp_C_surface == 0,
+         Flag_ThermistorTemp_C_1 == 0,
+         Flag_ThermistorTemp_C_2 == 0,
+         Flag_ThermistorTemp_C_3 == 0,
+         Flag_ThermistorTemp_C_4 == 0,
+         Flag_ThermistorTemp_C_5 == 0,
+         Flag_ThermistorTemp_C_6 == 0,
+         Flag_ThermistorTemp_C_7 == 0,
+         Flag_ThermistorTemp_C_8 == 0,
+         Flag_ThermistorTemp_C_9 == 0) |> 
+  group_by(Reservoir, Date) |> 
+  summarise(across(starts_with('Thermistor'), ~ mean(.x, na.rm = TRUE))) |> 
+  ungroup() |> 
+  pivot_longer(cols = ThermistorTemp_C_surface:ThermistorTemp_C_9, names_to = 'Depth_m', values_to = 'Temperature_C') |> 
+  mutate(Depth_m = gsub('ThermistorTemp_C_', '', Depth_m),
+         Depth_m = gsub('surface', '0.1', Depth_m))
 
-pacman::p_load('tidyverse', 'deSolve', 'minpack.lm', 'ggrepel',
-               'ggtext', 'showtext', 'ggpubr', 'REdaS')
-library(vroom)
+BVR_catwalk_2024 <- BVR_catwalk |> 
+  filter(year(DateTime) == 2024) |> 
+  mutate(Date = date(DateTime)) |> 
+  filter(Flag_ThermistorTemp_C_1 == 0 |
+         Flag_ThermistorTemp_C_2 == 0 |
+         Flag_ThermistorTemp_C_3 == 0 |
+         Flag_ThermistorTemp_C_4 == 0 |
+         Flag_ThermistorTemp_C_5 == 0 |
+         Flag_ThermistorTemp_C_6 == 0 |
+         Flag_ThermistorTemp_C_7 == 0 |
+         Flag_ThermistorTemp_C_8 == 0 |
+         Flag_ThermistorTemp_C_9 == 0 |
+         Flag_ThermistorTemp_C_10 == 0 |
+         Flag_ThermistorTemp_C_11 == 0 |
+         Flag_ThermistorTemp_C_12 == 0 |
+         Flag_ThermistorTemp_C_13 == 0) |> 
+  group_by(Reservoir, Date) |> 
+  summarise(across(starts_with('Thermistor'), ~ mean(.x, na.rm = TRUE))) |> 
+  ungroup() |> 
+  pivot_longer(cols = ThermistorTemp_C_1:ThermistorTemp_C_13, names_to = 'Depth_m', values_to = 'Temperature_C') |> 
+  mutate(Depth_m = gsub('ThermistorTemp_C_', '', Depth_m),
+         Depth_m = as.numeric(Depth_m) - 4) |> 
+  filter(Depth_m >= 0) |> 
+  mutate(Depth_m = factor(Depth_m, levels = c(0,1,2,3,4,5,6,7,8,9),
+                          labels = c(0.1,1,2,3,4,5,6,7,8,9)),
+         Temperature_C = na_if(Temperature_C, NaN))
 
-tth_to_Q <- function(twoTheta, wavelength = 0.2099) {
-  4 * pi * sin((twoTheta / 2) * pi / 180) / wavelength
+StratPlot1 <- FCR_catwalk_2024 |> 
+  ggplot() + theme_bw(base_size = 12) +
+  geom_line(aes(Date, Temperature_C, color = Depth_m)) +
+  ggtitle('FCR (HOx)')
+
+StratPlot2 <- BVR_catwalk_2024 |> 
+  ggplot() + theme_bw(base_size = 12) +
+  geom_line(aes(Date, Temperature_C, color = Depth_m)) +
+  ggtitle('BVR (Reference)')
+
+StratCombo <- ggarrange(StratPlot1, StratPlot2, ncol = 2, common.legend = TRUE,
+                        legend = 'right')
+
+ggsave(StratCombo, file = 'Stratification_FCR_BVR_2024.png', height = 6,
+       width = 12, units = 'in')
+```
+
+```{r Figure S6: Mn concentrations}
+ICP_Mn <- metals %>% 
+  filter(Site == 50,
+         Reservoir == 'FCR' | Reservoir == 'BVR',
+         year(DateTime) == '2024',
+         Depth_m >= 6) %>%
+  select(Reservoir, Site, DateTime, Depth_m, TMn_mgL, SMn_mgL) %>% 
+  mutate(Year = as.factor(year(DateTime)),
+         Date = date(DateTime)) %>% 
+  group_by(Reservoir, Site, Date) %>% 
+  summarise(AvgHypTMn_mgL = mean(TMn_mgL, na.rm = TRUE),
+            AvgHypSMn_mgL = mean(SMn_mgL, na.rm = TRUE)) %>% 
+  na.omit() |> 
+  pivot_longer(cols = 'AvgHypTMn_mgL':'AvgHypSMn_mgL',
+               names_to = 'Filter',
+               values_to = 'Concentration_mgL') %>% 
+  mutate(Filter = factor(Filter, levels = c('AvgHypTMn_mgL', 'AvgHypSMn_mgL'),
+                         labels = c('Total', 'Soluble')))
+
+MnPlot <- ICP_Mn %>%
+  mutate(Reservoir = factor(Reservoir, levels = c('BVR', 'FCR'), 
+                            labels = c('BVR (Reference)', 'FCR (HOx)'))) %>%
+  PlotTemplate(vline1 = as.Date('2024-04-15'),
+               vline2 = as.Date('2024-12-16')) +
+  ylab('Mn (mg/L)') + theme_bw(base_size = 12) +
+  geom_line(aes(Date, Concentration_mgL, color = Reservoir, linetype = Filter),
+            linewidth = 1.1) +
+  geom_point(aes(Date, Concentration_mgL, color = Reservoir,
+                 shape = Reservoir), size = 2) +
+  scale_shape_manual(values = c(16,17)) +
+  guides(shape = 'none')
+ggsave('MnPlot.png', MnPlot, width = 6, height = 4, units = 'in')
+```
+
+```{r Figures S7 & S8: pXRD of all samples from BVR and FCR}
+pXRDSampleKey <- read_csv('./pXRD/SampleKey.csv') |>
+  mutate(Sample = gsub(Reservoir_Date, pattern = '_', replacement = ' '))
+
+read_folder_list <- function(folder_path, pattern = "\\.chi$") {
+  files <- list.files(folder_path, pattern = pattern, full.names = TRUE)
+  
+  files |>
+    # Clean the file names (strip folder path and extension) to use as list names
+    set_names(str_sub(basename(files), 1, 6)) |>
+    map(\(f) {
+      read_delim(f, show_col_types = FALSE, delim = '   ', skip = 1) |>
+        mutate(twoTheta = as.numeric(twoTheta),
+               Q = tth_to_Q(twoTheta)) |> 
+        filter(Q >= 0.5) |> 
+        mutate(RelIntensity = Intensity/max(Intensity))
+})
+}
+# Example usage:
+FCR_list <- read_folder_list("./pXRD/Pixel Mask/FCR/")
+BVR_list <- read_folder_list("./pXRD/Pixel Mask/BVR/")
+
+
+
+plot_chi_stack <- function(chi_list, offset = 1) {
+  chi_list |>
+    # Combine the list into one data frame, using the list names ("24F_08") as 'sample'
+    list_rbind(names_to = "ID") |>
+    left_join(pXRDSampleKey) |> 
+    # Preserve the original order of your list
+    mutate(ID = fct_inorder(ID)) |>
+    # Offset each sample's intensity by 0, 1, 2, etc.
+    mutate(
+      offset_intensity = RelIntensity + (as.numeric(ID) - 1) * offset
+    ) |>
+    ggplot(aes(x = Q, y = offset_intensity, color = Sample)) +
+    geom_line() +
+    guides(color = guide_legend(reverse = TRUE)) +
+    labs(y = "Intensity (arb.)",
+      color = ""
+    ) +
+    scale_x_continuous(limits = c(0.5,6.5), n.breaks = 14, name = 'Q (1/\u00c5)',
+                     sec.axis = sec_axis(~ (2*pi)/., 
+                                         breaks = c(12.6, 6.28, 4.18, 3.14, 2.51, 2.09, 1.79, 1.57, 1.39, 1.25, 1.14, 1.05, 0.96),
+                                         name = 'd (\u00c5)')) +
+    theme_bw(base_size = 12)
 }
 
-Fh_standard <- read_delim('./pXRD/sample3_Fh_redo.chi', skip = 1,
-                          delim = '   ') %>%
-  mutate(twoTheta = as.numeric(twoTheta)) %>% 
-  filter(twoTheta >= 1) %>%
-  mutate(maxIntensity = max(Intensity),
-         Intensity = Intensity/maxIntensity,
-         Q = tth_to_Q(twoTheta))
+FCR_pXRD_all <- plot_chi_stack(FCR_list) + ggtitle('FCR (HOx)')
+ggsave('pXRD_FCR_all.png', FCR_pXRD_all, height = 6, width = 7, units = 'in')
+
+BVR_pXRD_all <- plot_chi_stack(BVR_list) + ggtitle('BVR (Reference)')
+ggsave('pXRD_BVR_all.png', BVR_pXRD_all, height = 6, width = 7, units = 'in')
 
 
-Gt_standard <- read_delim('./pXRD/Standards/Gt_1008766.xy',
-                          delim = '      ') %>%
-  mutate(twoTheta = as.numeric(twoTheta)) %>%
-  select(-c(x)) %>% 
+
+```
+
+```{r Figure S9: SFe/Fh ratio in FCR}
+FCRSFeFhPlot <- FCRFeFh %>%
+  ggplot() +
+  theme_bw(base_size = 12) +
+  scale_x_date(limits = c(as.Date('2024-04-01'), as.Date('2024-12-16')), 
+               date_breaks = '2 months', date_labels = '%b') +
+  geom_line(aes(Date, MeanFeFh), color = 'black',
+            linewidth = 1.1) +
+  geom_point(aes(Date, MeanFeFh), color = 'black') +
+  ylab('SFe/Fh (mmol/g)') +
+  ggtitle('FCR 2024') + xlab('') +
+  theme(legend.position = 'right')
+ggsave('FCR_SFeFh_plot.png', FCRSFeFhPlot)
+```
+
+```{r Figure S10: all FCR PDFs}
+plot3 <- ts_10r_pred |>
+  filter(Reservoir == 'FCR') |> 
+  ggplot() + theme_bw(base_size = 12) +
+  ylab("G(r) (arb.)") + xlab('r (\u00c5)') +
+  scale_x_continuous(n.breaks = 10) +
+  geom_line(aes(r, observed, color = SiteDate)) +
+  geom_line(aes(r, predicted, color = SiteDate), linetype = 2) +
+  guides(color = guide_legend(reverse = TRUE, title = NULL)) +
+  ggtitle('FCR (HOx)')
+
+plot3
+
+ggsave('PDF_FCR_all.png', plot3)
+```
+
+```{r Figure 11: all BVR PDFs}
+plot4 <- ts_10r_pred |>
+  filter(Reservoir == 'BVR') |> 
+  ggplot() + theme_bw(base_size = 12) +
+  ylab("G(r) (arb.)") + xlab('r (\u00c5)') +
+  scale_x_continuous(n.breaks = 10) +
+  geom_line(aes(r, observed, color = SiteDate)) +
+  geom_line(aes(r, predicted, color = SiteDate), linetype = 2) +
+  guides(color = guide_legend(reverse = TRUE, title = NULL)) + 
+  ggtitle('BVR (Reference)')
+
+plot4
+
+ggsave('PDF_BVR_all.png', plot4)
+```
+
+```{r Figure S10: Fe flux in FCR and BVR}
+FeMnFluxes <- SedTraps %>%
+  filter(Depth_m >= 8,
+         year(Date) == 2024) %>%
+  select(Reservoir, Date, Site, TFeFlux_gm2d, TMnFlux_gm2d) %>% 
   na.omit() %>% 
-  filter(twoTheta <= 10) %>% 
-  mutate(maxIntensity = max(Intensity),
-         Intensity = Intensity/maxIntensity,
-         Q = tth_to_Q(twoTheta))
+  group_by(Reservoir, Date, Site) %>% 
+  summarise(AvgTFeFlux_gm2d = mean(TFeFlux_gm2d),
+            AvgTMnFlux_gm2d = mean(TMnFlux_gm2d)) %>% 
+  ungroup()
 
-Lp_standard <- read_delim('./pXRD/Standards/Lp_1011026.xy',
-                          delim = '      ') %>%
-  mutate(twoTheta = as.numeric(twoTheta)) %>%
-  select(-c(x)) %>% 
-  na.omit() %>% 
-  filter(twoTheta <= 10) %>% 
-  mutate(maxIntensity = max(Intensity),
-         Intensity = Intensity/maxIntensity,
-         Q = tth_to_Q(twoTheta))
+FeMnFluxSummary <- FeMnFluxes |> 
+  group_by(Reservoir) |> 
+  summarise(MinFe = min(AvgTFeFlux_gm2d),
+            MaxFe = max(AvgTFeFlux_gm2d),
+            MeanFe = mean(AvgTFeFlux_gm2d),
+            MinMn = min(AvgTMnFlux_gm2d),
+            MaxMn = max(AvgTMnFlux_gm2d),
+            MeanMn = mean(AvgTMnFlux_gm2d))
 
+FeFluxPlot <- FeMnFluxes %>%
+  mutate(Reservoir = factor(Reservoir, levels = c('BVR', 'FCR'), 
+                            labels = c('BVR (Control)', 'FCR (HOx)'))) %>%
+  PlotTemplate(vline1 = as.Date('2024-04-15'),
+               vline2 = as.Date('2024-12-16')) +
+  ylab('Total Fe Flux (g/m2d)') + theme_bw(base_size = 12) +
+  scale_y_continuous(limits = c(0,1.6)) +
+  geom_line(aes(Date, AvgTFeFlux_gm2d, color = Reservoir),
+            linewidth = 1.8) +
+  geom_point(aes(Date, AvgTFeFlux_gm2d, color = Reservoir, shape = Reservoir), size = 4)
+ggsave('FeFluxPlot.png', FeFluxPlot, width = 6, height = 4, units = 'in')
+```
 
-Kt_standard <- read_delim('./pXRD/Standards/Kt_1550598.xy',
-                          delim = '      ') %>%
-  mutate(twoTheta = as.numeric(twoTheta)) %>%
-  select(-c(x)) %>% 
-  na.omit() %>% 
-  filter(twoTheta <= 10) %>% 
-  mutate(maxIntensity = max(Intensity),
-         Intensity = Intensity/maxIntensity,
-         Q = tth_to_Q(twoTheta))
+```{r Figure S11: Mn flux in FCR and BVR}
+MnFluxPlot <- FeMnFluxes %>%
+  mutate(Reservoir = factor(Reservoir, levels = c('BVR', 'FCR'), 
+                            labels = c('BVR (Reference)', 'FCR (HOx)'))) %>%
+  PlotTemplate(vline1 = as.Date('2024-04-15'),
+               vline2 = as.Date('2024-12-16')) +
+  ylab('Total Mn Flux (g/m2d)') + theme_bw(base_size = 12) +
+  scale_y_continuous(limits = c(0,0.15), breaks = c(0, 0.05, 0.1, 0.15)) +
+  geom_line(aes(Date, AvgTMnFlux_gm2d, color = Reservoir), linewidth = 1.8) +
+  geom_point(aes(Date, AvgTMnFlux_gm2d, color = Reservoir, shape = Reservoir), size = 4)
+ggsave('MnFluxPlot.png', MnFluxPlot, width = 6, height = 4, units = 'in')
+```
 
-Qtz_standard <- read_delim('./pXRD/Standards/Qtz_1526860.xy',
-                          delim = '      ') %>%
-  mutate(twoTheta = as.numeric(twoTheta)) %>%
-  select(-c(x)) %>% 
-  na.omit() %>% 
-  filter(twoTheta <= 10) %>% 
-  mutate(maxIntensity = max(Intensity),
-         Intensity = Intensity/maxIntensity,
-         Q = tth_to_Q(twoTheta))
+```{r Tables S1 & S2}
+# put summaries into nice tables
+coeff_table_FCR <- ts_10r_metadata %>% 
+  select(-c(Sample, r, Year)) %>%
+  filter(Reservoir == 'FCR') %>%
+  mutate(mean = round(mean, digits = 2),
+         CILow = round(lower, digits = 2),
+         CIHigh = round(upper, digits = 2),
+         RelativeAbundance = paste0(mean, ' (', CILow, '-', CIHigh, ')')) %>%
+  select(Reservoir, Date, ID, RelativeAbundance) %>% 
+  arrange(desc(ID)) %>%
+  pivot_wider(names_from = ID, values_from = RelativeAbundance) %>%
+  full_join(FCR_RMSE)
+write_csv(coeff_table_FCR, 'FCR_CoefficientTable.csv')
 
-Brn_standard <- read_delim('./pXRD/Standards/Br_9001270.xy',
-                           delim = '      ') %>% 
-  mutate(twoTheta = as.numeric(twoTheta)) %>%
-  select(-c(x)) %>% 
-  na.omit() %>% 
-  filter(twoTheta <= 10) %>% 
-  mutate(maxIntensity = max(Intensity),
-         Intensity = Intensity/maxIntensity,
-         Q = tth_to_Q(twoTheta))
-
-
-BVR_1 <- read_delim('./pXRD/24B_06_sub_blank1_mask_redo.chi',
-                           delim = '   ', skip = 1) %>% 
-  mutate(twoTheta = as.numeric(twoTheta)) %>%
-  na.omit() %>% 
-  filter(twoTheta <= 10,
-         twoTheta >= 1) %>%
-  mutate(maxIntensity = max(Intensity),
-         Intensity = Intensity/maxIntensity,
-         Q = tth_to_Q(twoTheta))
-
-FCR_1 <- read_delim('./pXRD/24F_17_sub_blank1_ma.chi',
-                           delim = '   ', skip = 1) %>% 
-  mutate(twoTheta = as.numeric(twoTheta)) %>%
-  na.omit() %>% 
-  filter(twoTheta <= 10,
-         twoTheta >= 1) %>% 
-  mutate(maxIntensity = max(Intensity),
-         Intensity = Intensity/maxIntensity,
-         Q = tth_to_Q(twoTheta))
-
-
-ID_key <- read_csv('ID_Key.csv')
-
-pXRD_plot <- pXRD_plot %>% 
-  left_join(ID_key) %>% 
-  na.omit() %>% 
-  arrange(Date)
+coeff_table_BVR <- ts_10r_metadata %>% 
+  select(-c(Sample, r, Year)) %>%
+  filter(Reservoir == 'BVR') %>%
+  mutate(mean = round(mean, digits = 2),
+         CILow = round(lower, digits = 2),
+         CIHigh = round(upper, digits = 2),
+         RelativeAbundance = paste0(mean, ' (', CILow, '-', CIHigh, ')')) %>%
+  select(Reservoir, Date, ID, RelativeAbundance) %>% 
+  arrange(desc(ID)) %>%
+  pivot_wider(names_from = ID, values_from = RelativeAbundance) %>%
+  full_join(BVR_RMSE)
+write_csv(coeff_table_BVR, 'BVR_CoefficientTable.csv')
 
 
-
-
-ZoomPlot <- ggplot() +
-  theme_bw(base_size = 12) + ylab('Intensity (arb.)') +
-  scale_x_continuous(limits = c(0.5,6.75), n.breaks = 14, name = 'Q (1/\u00c5)') +
-  geom_line(aes(Q, Intensity + 6.2), data = BVR_1, linewidth = 1.1) +
-  geom_line(aes(Q, Intensity + 7.5), data = FCR_1, linewidth = 1.1) +
-  geom_line(aes(Q, (Intensity*0.6) + 5.4), 
-            data = Fh_standard %>% filter(twoTheta <= 10), linewidth = 1.1) +
-  geom_line(aes(Q, (Intensity*0.9) + 0), color = 'gray50', 
-            data = Kt_standard, linewidth = 1.1) +
-  geom_line(aes(Q, (Intensity*0.9) + 1), color = 'gray50',
-            data = Qtz_standard, linewidth = 1.1) +
-  geom_line(aes(Q, (Intensity*0.9) + 2), color = 'gray50',
-            data = Brn_standard, linewidth = 1.1) +
-  geom_line(aes(Q, (Intensity*0.9) + 3), color = 'gray50',
-            data = Gt_standard, linewidth = 1.1) +
-  geom_line(aes(Q, (Intensity*0.9) + 4), color = 'gray50',
-            data = Lp_standard, linewidth = 1.1) +
-  geom_hline(yintercept = 5, linetype = 2, color = 'gray70') +
-  # add birnessite
-  geom_text(aes(label = 'Ferrihydrite Std.', x = 5.5, y = 5.55), nudge_x = 0.5) +
-  geom_text(aes(label = 'Goethite Std.', x = 5.25, y = 3.25), nudge_x = 0.65) +
-  geom_text(aes(label = 'Kaolinite Std.', x = 5.3, y = 0.25), nudge_x = 0.6) +
-  geom_text(aes(label = 'Lepidocrocite Std.', x = 5.6, y = 4.25), nudge_x = 0.45) +
-  geom_text(aes(label = 'Birnessite Std.', x = 5.35, y = 2.25), nudge_x = 0.58) +
-  geom_text(aes(label = 'Quartz Std.', x = 5.15, y = 1.25), nudge_x = 0.7) +
-  geom_text(aes(label = 'BVR 2024-06-24', x = 5.5, y = 6.55), nudge_x = 0.5) +
-  geom_text(aes(label = 'FCR 2024-12-03', x = 5.5, y = 7.55), nudge_x = 0.5)
-
-ZoomPlot
-
-ggsave(ZoomPlot, height = 8, width = 8, units = 'in',
-       filename = 'pXRD_FCR_BVR.png')
 ```
 
